@@ -1,4 +1,4 @@
-### Semana 1 (21/10 a 27/10)
+### Semana 1 (27/10/2026)
 
 **Requisitos trabalhados:** RF1, RF2, RF3, RF6, RNF1, RNF7
 
