@@ -10,7 +10,7 @@ static const char *TAG = "DHT20";
 
 static i2c_master_dev_handle_t s_dht20_handle = NULL;
 static MessageBufferHandle_t s_msg_buffer = NULL;
-static volatile uint32_t s_sampling_period_sec = 1; // Default 1s [1..3600]
+static volatile uint32_t s_sampling_period_sec = 1; 
 static TaskHandle_t s_task_handle = NULL;
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
@@ -25,14 +25,13 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
 }
 
 static void sensor_task(void *arg) {
-    vTaskDelay(pdMS_TO_TICKS(120)); // Espera inicial de boot do sensor
+    vTaskDelay(pdMS_TO_TICKS(120)); 
     TickType_t last_wake_time = xTaskGetTickCount();
     uint32_t sample_counter = 0;
 
     while (1) {
         int64_t now_ms = esp_timer_get_time() / 1000;
 
-        // Disparo da medição
         uint8_t trigger_cmd[3] = {0xAC, 0x33, 0x00};
         esp_err_t err = i2c_master_transmit(s_dht20_handle, trigger_cmd, sizeof(trigger_cmd), 100);
         if (err != ESP_OK) {
@@ -40,7 +39,7 @@ static void sensor_task(void *arg) {
             goto wait_next;
         }
 
-        vTaskDelay(pdMS_TO_TICKS(80)); // Tempo de conversão do DHT20
+        vTaskDelay(pdMS_TO_TICKS(80)); 
 
         uint8_t rx_data[7] = {0};
         err = i2c_master_receive(s_dht20_handle, rx_data, sizeof(rx_data), 100);
@@ -49,7 +48,6 @@ static void sensor_task(void *arg) {
             goto wait_next;
         }
 
-        // Conversão dos dados de 20 bits
         uint32_t s_rh = ((uint32_t)rx_data[1] << 12) | ((uint32_t)rx_data[2] << 4) | ((uint32_t)rx_data[3] >> 4);
         uint32_t s_t  = (((uint32_t)rx_data[3] & 0x0F) << 16) | ((uint32_t)rx_data[4] << 8) | (uint32_t)rx_data[5];
 
@@ -61,14 +59,12 @@ static void sensor_task(void *arg) {
             .temperature = ((float)s_t / 1048576.0f) * 200.0f - 50.0f
         };
 
-        // Envio para o Message Buffer (Requisito da tarefa de aquisição)
         size_t bytes_sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (bytes_sent != sizeof(sample)) {
             ESP_LOGW(TAG, "Message Buffer full! Dropping sample #%lu", (unsigned long)sample.counter);
         }
 
 wait_next:
-        // Suporta períodos de 1 s até 3600 s sem overflow
         vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(s_sampling_period_sec * 1000));
     }
 }

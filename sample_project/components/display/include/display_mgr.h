@@ -4,7 +4,6 @@
 #include "esp_err.h"
 #include <stdbool.h>
 
-// Cores pré-definidas em formato RGB565
 #define COLOR_BLACK       0x0000
 #define COLOR_WHITE       0xFFFF
 #define COLOR_RED         0xF800

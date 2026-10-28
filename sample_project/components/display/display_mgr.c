@@ -14,21 +14,19 @@ static const char *TAG = "DISPLAY";
 
 #define PIN_MOSI        19
 #define PIN_CLK         21
-#define PIN_SD_CS       18  // Desativado para o SD não interferir
+#define PIN_SD_CS       18  
 #define PIN_TFT_CS      22
 #define PIN_DC          23
 #define PIN_RST         11
-#define PIN_LIT         10  // PWM Backlight
-#define PIN_POT_ADC     ADC_CHANNEL_0 // GPIO 0
+#define PIN_LIT         10  
+#define PIN_POT_ADC     ADC_CHANNEL_0 
 
 #define LCD_WIDTH       160
 #define LCD_HEIGHT      80
 
-// OFFSETS EXATOS PARA ADAFRUIT 160x80 REVISÃO B (PAISAGEM)
 #define COL_OFFSET      1
 #define ROW_OFFSET      26
 
-// PWM LEDC
 #define LEDC_TIMER              LEDC_TIMER_0
 #define LEDC_MODE               LEDC_LOW_SPEED_MODE
 #define LEDC_CHANNEL            LEDC_CHANNEL_0
@@ -38,7 +36,6 @@ static spi_device_handle_t s_spi_dev = NULL;
 static adc_oneshot_unit_handle_t s_adc_handle = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
 
-// Fonte 5x7 ASCII
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
     {0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},
@@ -141,7 +138,6 @@ static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t s
     }
 }
 
-// Tarefa que lê o potenciómetro e atualiza o brilho de forma contínua
 static void backlight_pot_task(void *pvParameters) {
     int adc_raw = 0;
     while (1) {
@@ -158,7 +154,6 @@ static void backlight_pot_task(void *pvParameters) {
 }
 
 esp_err_t display_init(void) {
-    // 1. Manter o SD desselecionado para não colidir no SPI
     gpio_config_t sd_cs_conf = {
         .pin_bit_mask = (1ULL << PIN_SD_CS),
         .mode = GPIO_MODE_OUTPUT,
@@ -166,20 +161,17 @@ esp_err_t display_init(void) {
     gpio_config(&sd_cs_conf);
     gpio_set_level(PIN_SD_CS, 1);
 
-    // 2. Configurar DC e RST
     gpio_config_t io_conf = {
         .pin_bit_mask = (1ULL << PIN_DC) | (1ULL << PIN_RST),
         .mode = GPIO_MODE_OUTPUT,
     };
     gpio_config(&io_conf);
 
-    // 3. Reset de hardware
     gpio_set_level(PIN_RST, 0);
     vTaskDelay(pdMS_TO_TICKS(50));
     gpio_set_level(PIN_RST, 1);
     vTaskDelay(pdMS_TO_TICKS(120));
 
-    // 4. SPI a 8 MHz (estável para fios de breadboard)
     spi_device_interface_config_t devcfg = {
         .clock_speed_hz = 8 * 1000 * 1000,
         .mode = 0,
@@ -189,25 +181,22 @@ esp_err_t display_init(void) {
     esp_err_t ret = spi_bus_add_device(SPI2_HOST, &devcfg, &s_spi_dev);
     if (ret != ESP_OK) return ret;
 
-    // 5. Inicialização ST7735 Adafruit
-    lcd_cmd(0x01); vTaskDelay(pdMS_TO_TICKS(150)); // SW Reset
-    lcd_cmd(0x11); vTaskDelay(pdMS_TO_TICKS(200)); // Sleep Out
+    lcd_cmd(0x01); vTaskDelay(pdMS_TO_TICKS(150)); 
+    lcd_cmd(0x11); vTaskDelay(pdMS_TO_TICKS(200)); 
     
-    uint8_t colmod = 0x05; // 16-bit RGB565
+    uint8_t colmod = 0x05; 
     lcd_cmd(0x3A); lcd_data(&colmod, 1);
 
-    // Rotação Paisagem para Adafruit 160x80 (MADCTL_MY | MADCTL_MV | MADCTL_BGR)
     uint8_t madctl = 0xA8;
     lcd_cmd(0x36); lcd_data(&madctl, 1);
 
-    lcd_cmd(0x21); // Inversão ativa (cores originais)
-    lcd_cmd(0x29); vTaskDelay(pdMS_TO_TICKS(100)); // Display ON
+    lcd_cmd(0x21);
+    lcd_cmd(0x29); vTaskDelay(pdMS_TO_TICKS(100)); 
 
-    // LimparFramebuffer a preto
+    
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
     lcd_flush();
 
-    // 6. Configurar PWM para o Backlight (arranca a 0 para não piscar no boot)
     ledc_timer_config_t ledc_timer = {
         .speed_mode = LEDC_MODE,
         .timer_num = LEDC_TIMER,
@@ -223,12 +212,11 @@ esp_err_t display_init(void) {
         .timer_sel = LEDC_TIMER,
         .intr_type = LEDC_INTR_DISABLE,
         .gpio_num = PIN_LIT,
-        .duty = 0, // Desligado inicialmente
+        .duty = 0, 
         .hpoint = 0
     };
     ledc_channel_config(&ledc_channel);
 
-    // 7. Configurar ADC1 para o Potenciómetro
     adc_oneshot_unit_init_cfg_t init_config1 = {
         .unit_id = ADC_UNIT_1,
         .ulp_mode = ADC_ULP_MODE_DISABLE,
@@ -241,7 +229,6 @@ esp_err_t display_init(void) {
     };
     adc_oneshot_config_channel(s_adc_handle, PIN_POT_ADC, &chan_config);
 
-    // Iniciar leitura do potenciómetro
     xTaskCreate(backlight_pot_task, "pot_task", 2048, NULL, 4, NULL);
 
     ESP_LOGI(TAG, "Display subsystem ready.");
