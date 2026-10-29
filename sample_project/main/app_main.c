@@ -22,14 +22,10 @@ static void consumer_task(void *pvParameters) {
     while (1) {
         size_t received = xMessageBufferReceive(s_sensor_msg_buffer, &sample, sizeof(sample), portMAX_DELAY);
         if (received == sizeof(sensor_sample_t)) {
-            status_led_set_state(LED_STATE_TRANSMISSION);
-
             display_update_sensor_data(sample.temperature, sample.humidity);
-
-            ESP_LOGI(TAG, "Displayed: Temp=%.2f C | Hum=%.2f %%", sample.temperature, sample.humidity);
-
-            vTaskDelay(pdMS_TO_TICKS(80));
-            status_led_set_state(LED_STATE_NORMAL);
+            
+            ESP_LOGI(TAG, "Sample #%lu: Temp=%.2f C | Hum=%.2f %%", 
+                     (unsigned long)sample.counter, sample.temperature, sample.humidity);
         }
     }
 }
@@ -52,7 +48,7 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(display_init());
     
-    display_show_boot_screen(1022);
+    display_show_boot_screen(1036);
     vTaskDelay(pdMS_TO_TICKS(1500)); 
 
     display_update_status("OFF", "ADV");

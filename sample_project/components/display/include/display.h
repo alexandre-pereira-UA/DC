@@ -14,27 +14,27 @@
 #define COLOR_DARKGREY    0x31A6
 
 /**
- * @brief Inicializa o controlador ST7735, o PWM do Backlight (RF6) e o ADC do Potenciómetro.
+ * @brief 
  */
 esp_err_t display_init(void);
 
 /**
- * @brief Atualiza a barra de estado (RF2).
- * @param net_status Texto como "OK", "DISC", "CONN"
- * @param ble_status Texto como "ADV", "CONN", "PROV"
+ * @brief 
+ * @param net_status 
+ * @param ble_status 
  */
 void display_update_status(const char *net_status, const char *ble_status);
 
 /**
- * @brief Atualiza os valores dos sensores no ecrã (RF2).
- * @param temp Temperatura em Celsius
- * @param hum Humidade em percentagem
+ * @brief 
+ * @param temp 
+ * @param hum 
  */
 void display_update_sensor_data(float temp, float hum);
 
 /**
- * @brief Mostra o ecrã inicial com ID do Nó no arranque (Requisito pág. 4).
+ * @brief 
  */
 void display_show_boot_screen(uint16_t node_id);
 
-#endif // DISPLAY_MGR_H
+#endif 

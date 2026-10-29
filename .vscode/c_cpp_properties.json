@@ -1,0 +1,19 @@
+{
+  "configurations": [
+    {
+      "name": "windows-gcc-x86",
+      "includePath": [
+        "${workspaceFolder}/**"
+      ],
+      "compilerPath": "C:/MinGW/bin/gcc.exe",
+      "cStandard": "${default}",
+      "cppStandard": "${default}",
+      "intelliSenseMode": "windows-gcc-x86",
+      "compilerArgs": [
+        ""
+      ],
+      "compileCommands": "c:\\Users\\ASUS.LAPTOP-54TN8OAA\\Desktop\\Projeto DC\\DC\\sample_project\\build\\compile_commands.json"
+    }
+  ],
+  "version": 4
+}

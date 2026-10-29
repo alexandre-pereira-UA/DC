@@ -24,8 +24,9 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     return crc;
 }
 
+
 static void sensor_task(void *arg) {
-    vTaskDelay(pdMS_TO_TICKS(120)); 
+    vTaskDelay(pdMS_TO_TICKS(120));
     TickType_t last_wake_time = xTaskGetTickCount();
     uint32_t sample_counter = 0;
 
@@ -35,16 +36,16 @@ static void sensor_task(void *arg) {
         uint8_t trigger_cmd[3] = {0xAC, 0x33, 0x00};
         esp_err_t err = i2c_master_transmit(s_dht20_handle, trigger_cmd, sizeof(trigger_cmd), 100);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "I2C transmit trigger failed");
+            ESP_LOGW(TAG, "I2C trigger failed, skipping sample");
             goto wait_next;
         }
 
-        vTaskDelay(pdMS_TO_TICKS(80)); 
+        vTaskDelay(pdMS_TO_TICKS(80));
 
         uint8_t rx_data[7] = {0};
         err = i2c_master_receive(s_dht20_handle, rx_data, sizeof(rx_data), 100);
         if (err != ESP_OK || (rx_data[0] & 0x80) || dht20_crc8(rx_data, 6) != rx_data[6]) {
-            ESP_LOGW(TAG, "Sensor busy, read error or invalid CRC");
+            ESP_LOGW(TAG, "Sensor busy, read error or CRC mismatch");
             goto wait_next;
         }
 
@@ -65,7 +66,7 @@ static void sensor_task(void *arg) {
         }
 
 wait_next:
-        vTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(s_sampling_period_sec * 1000));
+        xTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(s_sampling_period_sec * 1000));
     }
 }
 
@@ -79,14 +80,26 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
         .flags.enable_internal_pullup = false,
     };
     i2c_master_bus_handle_t bus_handle;
-    ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus_handle));
+    esp_err_t ret = i2c_new_master_bus(&bus_cfg, &bus_handle);
+    if (ret != ESP_OK) return ret;
 
     i2c_device_config_t dev_cfg = {
         .dev_addr_length = I2C_ADDR_BIT_LEN_7,
         .device_address = DHT20_I2C_ADDR,
         .scl_speed_hz = 100000,
     };
-    return i2c_master_bus_add_device(bus_handle, &dev_cfg, &s_dht20_handle);
+    ret = i2c_master_bus_add_device(bus_handle, &dev_cfg, &s_dht20_handle);
+    if (ret != ESP_OK) return ret;
+
+    vTaskDelay(pdMS_TO_TICKS(100));
+    uint8_t status_cmd = 0x71;
+    uint8_t status_val = 0;
+    i2c_master_transmit_receive(s_dht20_handle, &status_cmd, 1, &status_val, 1, 100);
+    if ((status_val & 0x18) != 0x18) {
+        ESP_LOGW(TAG, "DHT20 needs re-calibration register initialization");
+    }
+
+    return ESP_OK;
 }
 
 esp_err_t dht20_set_period(uint32_t period_seconds) {

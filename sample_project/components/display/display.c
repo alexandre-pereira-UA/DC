@@ -1,4 +1,4 @@
-#include "display_mgr.h"
+#include "display.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
@@ -14,7 +14,6 @@ static const char *TAG = "DISPLAY";
 
 #define PIN_MOSI        19
 #define PIN_CLK         21
-#define PIN_SD_CS       18  
 #define PIN_TFT_CS      22
 #define PIN_DC          23
 #define PIN_RST         11
@@ -95,7 +94,7 @@ static void lcd_flush(void) {
         .length = LCD_WIDTH * LCD_HEIGHT * 16,
         .tx_buffer = s_framebuffer,
     };
-    spi_device_polling_transmit(s_spi_dev, &t);
+    spi_device_transmit(s_spi_dev, &t);
 }
 
 static void draw_pixel(int x, int y, uint16_t color) {
@@ -144,7 +143,7 @@ static void backlight_pot_task(void *pvParameters) {
         if (s_adc_handle) {
             if (adc_oneshot_read(s_adc_handle, PIN_POT_ADC, &adc_raw) == ESP_OK) {
                 uint32_t duty = (adc_raw * 1023) / 4095;
-                if (duty < 30) duty = 0;
+                if (duty < 60) duty = 60;
                 ledc_set_duty(LEDC_MODE, LEDC_CHANNEL, duty);
                 ledc_update_duty(LEDC_MODE, LEDC_CHANNEL);
             }
@@ -154,13 +153,7 @@ static void backlight_pot_task(void *pvParameters) {
 }
 
 esp_err_t display_init(void) {
-    gpio_config_t sd_cs_conf = {
-        .pin_bit_mask = (1ULL << PIN_SD_CS),
-        .mode = GPIO_MODE_OUTPUT,
-    };
-    gpio_config(&sd_cs_conf);
-    gpio_set_level(PIN_SD_CS, 1);
-
+    
     gpio_config_t io_conf = {
         .pin_bit_mask = (1ULL << PIN_DC) | (1ULL << PIN_RST),
         .mode = GPIO_MODE_OUTPUT,

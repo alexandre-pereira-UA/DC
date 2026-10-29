@@ -14,4 +14,4 @@ esp_err_t status_led_init(int gpio_num);
 
 void status_led_set_state(led_system_state_t state);
 
-#endif // STATUS_LED_H
+#endif 
