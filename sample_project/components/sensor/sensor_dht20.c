@@ -1,4 +1,4 @@
-#include "dht20_sensor.h"
+#include "sensor_dht20.h"
 #include "sensor_data.h"
 #include "driver/i2c_master.h"
 #include "esp_timer.h"

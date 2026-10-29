@@ -6,10 +6,10 @@
 #include "driver/spi_master.h"
 
 #include "board_pins.h"
-#include "dht20_sensor.h"
+#include "sensor_dht20.h"
 #include "sensor_data.h"
 #include "status_led.h"
-#include "display_mgr.h"
+#include "display.h"
 
 static const char *TAG = "MAIN_APP";
 
