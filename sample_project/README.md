@@ -3,6 +3,33 @@
 **Estudantes:** 112771 e 119871  
 **Node ID:** 1036 | **Tópico Base:** `econode/1036/` | **UUID Base:** `E0C0DE00-0000-4000-8000-00000000040C`
 
+---
+
+## Tabela de Estado dos Requisitos
+
+| Req. | Descrição abreviada | Estado | Evidência de validação |
+| :--- | :--- | :--- | :--- |
+| **RF1** | Aquisição periódica DHT20 | funcional | - |
+| **RF2** | Visualização no TFT | funcional | - |
+| **RF3** | Indicação de estado por LED RGB | funcional | - |
+| **RF4** | Registo no microSD e log | não iniciado | — |
+| **RF5** | Publicação telemetria remota | não iniciado | — |
+| **RF6** | Controlo de brilho por potenciómetro | funcional | - | 
+| **RF7** | Leitura de configurações em JSON | não iniciado | — |
+| **RF8** | GATT Server BLE (Sensing Service) | não iniciado | — |
+| **RF9** | GATT proprietário de configuração | não iniciado | — |
+| **RF10** | Provisionamento em campo BLE | não iniciado | — |
+| **RF11** | Estratégia de redução de consumo | não iniciado | — |
+| **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
+| **RNF2** | Tolerância a falhas na rede | não iniciado | — |
+| **RNF3** | Tempo de resposta adequado | em curso | — |
+| **RNF4** | Interface simples e intuitiva | em curso | — |
+| **RNF5** | Alteração parâmetros sem recompilar | não iniciado | — |
+| **RNF6** | Práticas de segurança robustas | não iniciado | — |
+| **RNF7** | Interfaces públicas e independência | em curso | — |
+
+---
+
 ## Registo de Progresso Semanal
 
 ### Semana 1 (24/10 a 30/10)
@@ -10,85 +37,30 @@
 **Requisitos trabalhados:** RF1, RF2, RF3, RF6, RNF1, RNF7
 
 **Trabalho realizado.**
-Conceção da arquitetura de software modular e desenvolvimento da camada de aquisição do sensor DHT20 sobre I2C com validação CRC8 e envio desacoplado para FreeRTOS Message Buffer (`components/sensor/sensor_dht20.c`, `components/sensor/include/sensor_dht20.h`, `components/sensor/include/sensor_data.h`). 
-
-Implementação do driver do ecrã ST7735 (160x80) sobre SPI com correção de offsets para a Revisão B em modo paisagem (`components/display/display.c`, `components/display/include/display.h`). 
-
-Integração do controlo de brilho do ecrã via PWM (LEDC) a 5 kHz comandado pela leitura analógica do potenciómetro no ADC1 OneShot. 
-
-Mapeamento de pinos de hardware centralizado em `main/board_pins.h`, integração do LED RGB WS2812 no GPIO 8 (`components/status_led/status_led.c`) e orquestração do arranque e consumidor em `main/app_main.c`.
+Nesta primeira semana definimos a arquitetura geral do sistema e montámos a base do software em componentes isolados (`sensor`, `display` e `status_led`). Implementámos a tarefa de leitura do DHT20 por I2C com cálculo de CRC8 e envio das medições para um Message Buffer (`components/sensor/sensor_dht20.c`). Construímos o driver para o ecrã ST7735 sobre SPI (`components/display/display.c`) com compensação dos offsets de memória, configurámos o controlo de brilho do ecrã por PWM com base na leitura analógica do potenciómetro no ADC1, e integrámos o LED RGB e o arranque em `main/app_main.c` com os pinos centralizados em `main/board_pins.h`.
 
 **Decisões tomadas.**
-Decidida a arquitetura em camadas com distribuição mediada por Message Buffer na aquisição (RF1), separação de barramento SPI via Mutex para partilha entre ecrã e cartão SD, e controlo assíncrono de retroiluminação por PWM. 
-
-A formalização dos registos de decisão na pasta `docs/adr/` (ADRs 0001 a 0003) e a recolha de ficheiros de evidência foram calendarizadas para a Semana 2, focando a Semana 1 na estabilização do hardware e compilação limpa.
+Optámos por usar um Message Buffer para a aquisição por ser mais eficiente a passar as amostras e decidimos ter uma tarefa de distribuição (*dispatcher*) para alimentar cada consumidor sem bloqueios mútuos, com rascunhos associados aos registos em `docs/adr/0001` a `docs/adr/0005`. A formalização final da pasta `docs/` e o upload dos ficheiros de evidência foram calendarizados para a Semana 2 para priorizar o hardware estável nesta fase.
 
 **Dificuldades.**
-- Configuração do sistema de build no ESP-IDF v6.1 com erros de indexação no IntelliSense: resolvido padronizando os ficheiros `CMakeLists.txt` e executando a reconfiguração do target para `esp32c6`.
-- Ecrã TFT apresentou imagem corrompida e desalinhada no modo paisagem: resolvido com a aplicação dos offsets de memória da Revisão B (`COL_OFFSET=1`, `ROW_OFFSET=26`), inversão de cor ativa (`0x21`) e redução da frequência SPI para 8 MHz.
-- O ecrã apagava totalmente com o potenciómetro no mínimo: resolvido definindo um limiar mínimo de segurança de PWM (~6%) para manter o ecrã sempre legível.
-- Ausência dos registos formais em `docs/adr/` e evidências em `docs/evidences/`: pendente de resolução para a Semana 2.
+- O VS Code e o CMake não encontravam os ficheiros de cabeçalho padrão após criar os componentes: resolvido apagando a pasta `build/` e reconfigurando o target para o `esp32c6`.
+- O ecrã TFT aparecia com ruído visual e letras cortadas em modo paisagem: resolvido reduzindo o relógio SPI para 8 MHz, ligando a inversão de cores e aplicando os offsets de memória certos da Revisão B (`COL_OFFSET=1`, `ROW_OFFSET=26`).
+- O ecrã apagava por completo quando se rodava o potenciómetro para o mínimo: resolvido fixando um patamar mínimo de segurança no PWM (~6%) para haver sempre iluminação legível.
+- Upload dos ficheiros comprovativos e formalização dos ADRs em `docs/`: pendente para a Semana 2.
 
 **Verificações efetuadas.**
-- Aquisição periódica do DHT20 testada a cada 2 segundos, com receção no terminal e integridade de dados garantida pelo cálculo de CRC8.
-- Inicialização do ecrã ST7735 verificada com sucesso, apresentando o ecrã de boot com `NODE ID: 1036` durante 1.5 segundos e posterior exibição dos valores medidos a vermelho (temperatura) e verde (humidade).
-- Controlo analógico de brilho testado no potenciómetro (GPIO 0), confirmando a regulação suave do ciclo de trabalho do PWM (GPIO 10) sem causar bloqueio na tarefa consumidora.
+- Sensor DHT20 lido a cada 2 segundos, com verificação de integridade através de CRC8 e confirmação no monitor série (`Temp: ~23 °C`, `Hum: ~58 %`).
+- Ecrã TFT validado a mostrar o arranque com `NODE ID: 1036` durante 1,5 segundos e, logo a seguir, a atualizar os valores de temperatura a vermelho e humidade a verde.
+- Potenciómetro testado no canal ADC1 (GPIO 0), confirmando que a rotação varia o brilho do ecrã de forma suave e contínua sem travar as restantes tarefas.
+- LED RGB verificado a verde contínuo em estado normal.
 
 **Divisão de trabalho.**
-- 119871: Implementação da tarefa de aquisição do sensor DHT20, verificação do CRC8, integração do FreeRTOS Message Buffer e desenvolvimento do driver do LED de estado WS2812.
-- 112771: Desenvolvimento do subsistema gráfico ST7735, calibração dos comandos SPI e offsets de memória, configuração do módulo ADC e modulação PWM para controlo de brilho.
-- Trabalho conjunto na definição dos pinos em `board_pins.h`, montagem e despistagem de ligações na breadboard e sincronização da arquitetura de software.
+- 112771: Conceção e desenho da arquitetura do sistema (diagrama de camadas, tarefas, filas, barramentos e sincronização) e documentação das decisões estruturais.
+- 119871: Implementação prática do código em ESP-IDF (driver do DHT20, integração do Message Buffer, driver do TFT ST7735, PWM do brilho e LED RGB), montagem na breadboard e testes de bancada.
+- Trabalho conjunto no planeamento dos pinos em `board_pins.h`, despistagem de cablagens elétricas e testes funcionais da placa.
 
 **Utilização de ferramentas de geração assistida.**
-Recurso a assistente de IA para suporte na arquitetura FreeRTOS (solução para o leitor único do Message Buffer), depuração das diretivas de build do CMake para o ESP-IDF v6.1, identificação dos comandos de inicialização, offsets do controlador ST7735 Revisão B, escrita dos doc/adr.
-
+Recorremos a um assistente de IA (ChatGPT) para esclarecer o funcionamento do Message Buffer com múltiplos consumidores, ajudar a debugar mensagens de erro do CMake no ESP-IDF v6.1, identificar os comandos de offset do ST7735 e acelerar a redação dos ADRs. O código sugerido foi analisado, corrigido para o nosso hardware e testado na breadboard por nós.
 
 **Trabalho previsto para a semana seguinte.**
-Implementação do módulo de armazenamento no cartão microSD com sistema de ficheiros FATFS protegido por Mutex SPI (RF4) e início da leitura do ficheiro de configuração JSON (RF7).
-
-
-**Requisitos Funcionais**
-________________________________________________________________________________________________
-Req.Func	Descrição abreviada	          	        Estado	    	Evidência de validação
-________________________________________________________________________________________________
-RF1		    Aquisição periódica DHT20	  	        funcional	
-------------------------------------------------------------------------------------------------
-RF2		    Visualização no TFT	          	        funcional  
-------------------------------------------------------------------------------------------------
-RF3		    Indicação de estado por LED RGB	        funcional	
-------------------------------------------------------------------------------------------------
-RF4		    Registo no microSD e log	            não iniciado	
-------------------------------------------------------------------------------------------------
-RF5		    Publicação telemetria remota	        não iniciado	
-------------------------------------------------------------------------------------------------
-RF6		    Controlo de brilho por potenciómetro	funcional	
-------------------------------------------------------------------------------------------------
-RF7		    Leitura de configurações em JSON	    não iniciado	
-------------------------------------------------------------------------------------------------
-RF8		    GATT Server BLE (Sensing Service)	    não iniciado	
-------------------------------------------------------------------------------------------------
-RF9		    GATT proprietário de configuração	    não iniciado	
-------------------------------------------------------------------------------------------------
-RF10		Provisionamento em campo BLE	        não iniciado	
-------------------------------------------------------------------------------------------------
-RF11		Estratégia de redução de consumo	    não iniciado	
-------------------------------------------------------------------------------------------------
-
-**Requisitos Não Funcionais**
-________________________________________________________________________________________________
-Req.N.Func	Descrição abreviada	          	            Estado	    	Evidência de validação
-________________________________________________________________________________________________
-RNF1		Distribuição por tarefas sem bloqueio	    em curso	
-________________________________________________________________________________________________
-RNF2		Tolerância a falhas na rede		            não iniciado
-________________________________________________________________________________________________
-RNF3		Tempo de resposta adequado		            não iniciado
-________________________________________________________________________________________________
-RNF4		Interface simples e intuitiva		        não iniciado
-________________________________________________________________________________________________
-RNF5		Alteração parâmetros sem recompilar	        não iniciado
-________________________________________________________________________________________________
-RNF6		Práticas de segurança robustas		        não iniciado
-________________________________________________________________________________________________
-RNF7		Interfaces públicas e independência	        em curso	
-________________________________________________________________________________________________
+Tirar as fotografias da montagem e recolher os logs para preencher a pasta `docs/evidences/`, validando formalmente os requisitos que já estão a funcionar. Arrancar com a integração do cartão microSD em SPI protegido por Mutex (colocando o RF4 em curso), começar a estrutura do parser para o JSON de configuração (RF7 em curso) e afinar o tempo de resposta e interface sem bloqueios (RNF3 e RNF4 em curso).
