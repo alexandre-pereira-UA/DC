@@ -45,3 +45,50 @@ Recurso a assistente de IA para suporte na arquitetura FreeRTOS (solução para 
 
 **Trabalho previsto para a semana seguinte.**
 Implementação do módulo de armazenamento no cartão microSD com sistema de ficheiros FATFS protegido por Mutex SPI (RF4) e início da leitura do ficheiro de configuração JSON (RF7).
+
+
+**Requisitos Funcionais**
+________________________________________________________________________________________________
+Req.Func	Descrição abreviada	          	        Estado	    	Evidência de validação
+________________________________________________________________________________________________
+RF1		    Aquisição periódica DHT20	  	        funcional	
+------------------------------------------------------------------------------------------------
+RF2		    Visualização no TFT	          	        funcional  
+------------------------------------------------------------------------------------------------
+RF3		    Indicação de estado por LED RGB	        funcional	
+------------------------------------------------------------------------------------------------
+RF4		    Registo no microSD e log	            não iniciado	
+------------------------------------------------------------------------------------------------
+RF5		    Publicação telemetria remota	        não iniciado	
+------------------------------------------------------------------------------------------------
+RF6		    Controlo de brilho por potenciómetro	funcional	
+------------------------------------------------------------------------------------------------
+RF7		    Leitura de configurações em JSON	    não iniciado	
+------------------------------------------------------------------------------------------------
+RF8		    GATT Server BLE (Sensing Service)	    não iniciado	
+------------------------------------------------------------------------------------------------
+RF9		    GATT proprietário de configuração	    não iniciado	
+------------------------------------------------------------------------------------------------
+RF10		Provisionamento em campo BLE	        não iniciado	
+------------------------------------------------------------------------------------------------
+RF11		Estratégia de redução de consumo	    não iniciado	
+------------------------------------------------------------------------------------------------
+
+**Requisitos Não Funcionais**
+________________________________________________________________________________________________
+Req.N.Func	Descrição abreviada	          	            Estado	    	Evidência de validação
+________________________________________________________________________________________________
+RNF1		Distribuição por tarefas sem bloqueio	    em curso	
+------------------------------------------------------------------------------------------------
+RNF2		Tolerância a falhas na rede		            não iniciado
+------------------------------------------------------------------------------------------------
+RNF3		Tempo de resposta adequado		            não iniciado
+------------------------------------------------------------------------------------------------
+RNF4		Interface simples e intuitiva		        não iniciado
+------------------------------------------------------------------------------------------------
+RNF5		Alteração parâmetros sem recompilar	        não iniciado
+------------------------------------------------------------------------------------------------
+RNF6		Práticas de segurança robustas		        não iniciado
+------------------------------------------------------------------------------------------------
+RNF7		Interfaces públicas e independência	        em curso	
+------------------------------------------------------------------------------------------------
