@@ -1,0 +1,454 @@
+GUIA DE DEFESA DO PROJETO ECONODE
+=================================
+
+Este ficheiro explica a arquitetura implementada, a relação entre os
+requisitos do projeto e o código, bem como as limitações que devem ser
+conhecidas durante a defesa.
+
+
+1. ARQUITETURA GERAL
+---------------------
+
+O sistema está dividido em módulos independentes:
+
+  DHT20
+    |
+    | FreeRTOS Message Buffer (mecanismo obrigatório)
+    v
+  dispatcher_task
+    |-- display_queue  -> display_consumer_task -> TFT
+    |-- storage_queue  -> storage_consumer_task -> microSD
+    `-- network_queue  -> network_consumer_task -> MQTT e BLE
+
+Principais componentes:
+
+  sensor      Leitura do DHT20 por I2C.
+  display     Ecrã TFT ST7735, texto e brilho.
+  status_led  LED RGB WS2812.
+  config      Leitura e escrita do JSON de configuração.
+  storage     Cartão microSD/FATFS e registo das leituras.
+  network     Wi-Fi e MQTT.
+  dispatcher  Distribuição das amostras por filas independentes.
+  ble         Serviços BLE de sensing e configuração.
+  main        Inicialização e ligação dos módulos.
+
+Cada módulo expõe uma interface pública no seu ficheiro .h. A implementação
+privada fica no ficheiro .c e não existem includes de ficheiros .c.
+
+
+2. REQUISITOS FUNCIONAIS
+------------------------
+
+RF1 - Aquisição periódica DHT20
+
+Implementação:
+  components/sensor/sensor_dht20.c
+
+A sensor_task é uma tarefa FreeRTOS que envia o comando de medição por I2C,
+espera pela resposta do DHT20, lê os sete bytes devolvidos e valida o CRC8.
+Depois converte os valores brutos em temperatura e humidade e cria uma
+sensor_sample_t.
+
+A periodicidade pode variar entre 1 e 3600 segundos. A tarefa usa
+xTaskDelayUntil(), que mantém uma periodicidade mais estável do que um
+simples vTaskDelay().
+
+Cada amostra inclui:
+  - format_version;
+  - timestamp_ms;
+  - counter;
+  - temperature;
+  - humidity.
+
+Se a leitura falhar ou o CRC for inválido, a amostra é ignorada e a tarefa
+continua a executar na próxima periodicidade.
+
+
+RF2 - Visualização no ecrã TFT
+
+Implementação:
+  components/display/display.c
+  components/display/include/display.h
+
+O TFT ST7735 comunica por SPI. O módulo implementa a inicialização do
+controlador, framebuffer, desenho de texto, ecrã de arranque e atualização
+dos valores medidos.
+
+A display_consumer_task recebe cópias das amostras através da sua fila e
+chama display_update_sensor_data(). O display não lê diretamente o sensor
+nem depende do módulo de rede.
+
+Durante o arranque é apresentado o node_id.
+
+O estado da rede e do BLE está previsto na interface do display. A atualização
+contínua desses estados deve ainda ser ligada aos eventos reais de Wi-Fi e
+BLE antes de afirmar que esta parte está totalmente validada.
+
+
+RF3 - Indicação de estado através do LED RGB
+
+Implementação:
+  components/status_led/status_led.c
+  components/status_led/include/status_led.h
+
+O módulo define os estados:
+  LED_STATE_NORMAL        verde
+  LED_STATE_ERROR         vermelho
+  LED_STATE_TRANSMISSION  amarelo
+  LED_STATE_PROVISIONING  azul
+
+O LED é um WS2812 controlado pelo driver led_strip. O estado normal é
+selecionado no arranque. Se a inicialização do sensor falhar, o estado passa
+para erro.
+
+Os estados de transmissão e provisionamento estão definidos na interface,
+mas devem ser chamados nos eventos correspondentes para que a indicação seja
+completamente dinâmica.
+
+
+RF4 - Registo no cartão microSD
+
+Implementação:
+  components/storage/storage.c
+  components/storage/include/storage.h
+
+O cartão é montado com FATFS através da interface SDSPI. As leituras são
+guardadas em:
+
+  /sdcard/telemetry.csv
+
+O ficheiro começa com:
+
+  format_version,timestamp_ms,counter,temperature_c,humidity_pct
+
+Cada amostra acrescenta a versão do formato, timestamp, contador, temperatura
+e humidade.
+
+O acesso ao cartão é protegido por um mutex. O mutex impede que acessos
+concorrentes corrompam o ficheiro ou o barramento SPI.
+
+Se o cartão não estiver disponível, o sistema continua sem armazenamento.
+A aquisição, o display, a rede e o BLE não são parados.
+
+Limitação:
+  O registo das leituras está implementado. Ainda deve ser criado um ficheiro
+  separado de log de operações, por exemplo /sdcard/operations.log, para
+  cumprir integralmente a parte do log de RF4.
+
+
+RF5 - Publicação remota das leituras
+
+Implementação:
+  components/network/network.c
+  components/network/include/network.h
+
+O módulo inicializa a rede Wi-Fi em modo Station e o cliente MQTT.
+O URI do servidor e o tópico são obtidos do ficheiro JSON.
+
+Uma mensagem publicada contém, por exemplo:
+
+  {"format_version":1,"t":23.4,"h":58.2,"ts":123456,"n":10}
+
+Quando o Wi-Fi é perdido, o estado de ligação passa a falso e é tentada
+uma reconexão. A tarefa não fica bloqueada indefinidamente à espera da rede.
+
+Limitações:
+  - É necessário testar a publicação real com um broker MQTT.
+  - telemetry_period_s é lido, mas ainda não controla uma tarefa de publicação
+    independente.
+  - Deve ser validado no ESP-IDF o suporte efetivo aos URIs mqtt:// e ws://.
+
+
+RF6 - Controlo do brilho através de potenciómetro
+
+Implementação:
+  components/display/display.c
+
+A tarefa backlight_pot_task lê o potenciómetro através do ADC. O valor
+analógico é convertido para um duty cycle PWM LEDC que controla o backlight
+do TFT.
+
+A leitura ocorre aproximadamente a cada 100 ms. Existe um duty cycle mínimo
+de segurança, para o ecrã não ficar completamente apagado quando o
+potenciómetro está no mínimo.
+
+
+RF7 - Configuração através de JSON
+
+Implementação:
+  components/config/config_manager.c
+  components/config/include/config_manager.h
+
+O ficheiro de configuração é:
+
+  /sdcard/econode.json
+
+Pode conter:
+  - config_version;
+  - node_id;
+  - sampling_period_s;
+  - telemetry_period_s;
+  - display_enabled;
+  - mqtt_uri;
+  - mqtt_topic;
+  - wifi_ssid;
+  - wifi_password.
+
+O parser utiliza cJSON. São validados a versão da configuração, os limites
+dos períodos e os tipos dos campos. Se o ficheiro não existir ou tiver uma
+versão incompatível, são usados valores por defeito.
+
+Isto permite alterar parâmetros sem recompilar o firmware.
+
+Limitação:
+  A configuração é lida no arranque. Alterações posteriores são persistidas,
+  mas os módulos precisam de ser atualizados dinamicamente ou reiniciados para
+  que todos os novos valores tenham efeito imediato.
+
+
+RF8 - Environmental Sensing Service BLE
+
+Implementação:
+  components/ble/ble_services.c
+
+O NimBLE expõe:
+
+  Serviço:       0x181A
+  Temperatura:   0x2A6E
+  Humidade:      0x2A6F
+
+As características de temperatura e humidade permitem leitura e notificação.
+Quando chega uma nova amostra, ble_services_update() atualiza os valores e
+envia notificações caso exista uma ligação BLE.
+
+Os valores são enviados escalados por 100. Por exemplo, 23.45 graus Celsius
+é enviado como 2345 e a aplicação móvel divide o valor por 100.
+
+Pode ser demonstrado com nRF Connect ou LightBlue.
+
+
+RF9 - Serviço GATT proprietário de configuração
+
+Implementação:
+  components/ble/ble_services.c
+
+UUID base:
+
+  E0C0DE00-0000-4000-8000-00000000040C
+
+Características:
+
+  E0C0DE01-0000-4000-8000-00000000040C  período de amostragem
+  E0C0DE02-0000-4000-8000-00000000040C  SSID
+  E0C0DE03-0000-4000-8000-00000000040C  palavra-passe
+  E0C0DE04-0000-4000-8000-00000000040C  URI MQTT
+
+O SSID e a palavra-passe são write-only, ou seja, não têm permissões de
+leitura BLE. Os valores recebidos são validados e guardados no JSON através
+de config_manager_save().
+
+
+RF10 - Provisionamento em campo através de BLE
+
+Implementação:
+  components/ble/ble_services.c
+
+Se não existir SSID na configuração, o dispositivo marca-se como estando
+em modo de provisionamento. O operador pode escrever por BLE o SSID,
+palavra-passe, URI MQTT e período de amostragem. A configuração é persistida
+no cartão microSD.
+
+Limitações:
+  - Ainda deve ser implementado o emparelhamento BLE autenticado.
+  - Ainda deve ser implementada a reconfiguração imediata do Wi-Fi.
+  - Ainda deve ser definido o momento exato em que o modo de provisionamento
+    termina.
+
+
+RF11 - Redução do consumo energético
+
+Implementação atual:
+  - PWM para reduzir o brilho do TFT;
+  - tarefas com delays, sem busy-waiting;
+  - período de amostragem configurável;
+  - acessos ao cartão apenas quando necessário;
+  - rede desacoplada e tolerante a falhas;
+  - possibilidade de funcionamento offline.
+
+Limitação:
+  Ainda não existe uma implementação completa de light sleep/deep sleep com
+  wake-up por temporizador ou GPIO. Este requisito deve ser apresentado como
+  em curso até essa funcionalidade ser acrescentada e validada.
+
+
+3. REQUISITOS NÃO FUNCIONAIS
+--------------------------------
+
+RNF1 - Código modular e tarefas independentes
+
+As funcionalidades estão distribuídas por tarefas:
+
+  sensor_task
+  dispatcher_task
+  display_consumer_task
+  storage_consumer_task
+  network_consumer_task
+  backlight_pot_task
+  tarefa NimBLE
+
+A aquisição utiliza o Message Buffer obrigatório. O dispatcher lê uma vez e
+replica para filas independentes.
+
+O dispatcher usa xQueueSend() com timeout zero. Se uma fila estiver cheia,
+a amostra é descartada apenas para esse consumidor. O dispatcher não bloqueia
+e os outros consumidores continuam a funcionar.
+
+
+RNF2 - Tolerância a falhas de rede
+
+Se o Wi-Fi ou MQTT falharem:
+
+  - o sensor continua;
+  - o dispatcher continua;
+  - o TFT continua;
+  - o cartão SD continua;
+  - o BLE continua;
+  - a rede tenta reconectar.
+
+A rede é tratada como um transporte opcional e não como uma dependência de
+todo o sistema.
+
+
+RNF3 - Tempo de resposta adequado
+
+Foram evitados bloqueios longos através de:
+
+  - tarefas separadas;
+  - filas separadas;
+  - envio não bloqueante no dispatcher;
+  - timeout de 100 ms no mutex do cartão;
+  - uso de delays controlados;
+  - prioridades FreeRTOS diferentes.
+
+Para validar quantitativamente, devem ser medidos os tempos de aquisição,
+escrita no cartão, atualização do TFT e publicação MQTT.
+
+
+RNF4 - Interface simples e intuitiva
+
+A interface local usa:
+
+  - TFT para temperatura e humidade;
+  - estado Wi-Fi e BLE;
+  - LED RGB para estados globais;
+  - potenciómetro para o brilho;
+  - ecrã de arranque com o Node ID.
+
+A interface remota usa MQTT para telemetria e BLE para leitura e configuração.
+
+
+RNF5 - Alteração de parâmetros sem recompilar
+
+Os parâmetros são lidos de /sdcard/econode.json. Assim, é possível alterar
+períodos, tópicos, URI MQTT e credenciais sem recompilar.
+
+O BLE também consegue escrever alguns parâmetros e guardá-los no JSON.
+
+
+RNF6 - Segurança
+
+Medidas implementadas:
+
+  - credenciais não são escritas nos logs;
+  - SSID e palavra-passe são write-only no BLE;
+  - valores recebidos são validados;
+  - existe config_version;
+  - existe format_version;
+  - o acesso ao cartão é protegido por mutex;
+  - os módulos não expõem dados internos nos headers.
+
+Limitações:
+
+  - a palavra-passe fica em texto no JSON do cartão;
+  - o emparelhamento BLE seguro ainda deve ser configurado;
+  - a integridade/autenticidade criptográfica do ficheiro SD ainda não está
+    implementada.
+
+Resposta honesta para a defesa:
+  A aplicação evita exposição acidental de credenciais, mas ainda é necessário
+  reforçar a proteção criptográfica do armazenamento e do BLE.
+
+
+RNF7 - Interfaces públicas e independência
+
+Cada componente possui um header público:
+
+  components/sensor/include/
+  components/display/include/
+  components/storage/include/
+  components/network/include/
+  components/config/include/
+  components/ble/include/
+
+As variáveis internas são static e os consumidores usam apenas funções
+públicas. Não existem includes de ficheiros .c.
+
+Exemplo:
+  o display não inclui network.h;
+  o storage não inclui display.c;
+  o main comunica com os módulos através dos seus headers.
+
+
+4. FLUXO COMPLETO DE UMA AMOSTRA
+---------------------------------
+
+  1. O DHT20 mede temperatura e humidade.
+  2. A resposta é validada com CRC8.
+  3. É criada uma sensor_sample_t.
+  4. A amostra entra no Message Buffer.
+  5. O dispatcher recebe a amostra.
+  6. A amostra é copiada para as três filas.
+  7. O display atualiza o TFT.
+  8. O storage escreve no CSV.
+  9. A rede publica MQTT.
+ 10. O BLE atualiza as notificações.
+
+
+5. PERGUNTAS PROVÁVEIS NA DEFESA
+---------------------------------
+
+Por que usar Message Buffer?
+  Era o mecanismo obrigatório para a aquisição e permite enviar estruturas
+  completas preservando as fronteiras das mensagens.
+
+Por que não enviar diretamente para cada consumidor?
+  O Message Buffer é adequado a um produtor e um consumidor. O dispatcher
+  permite replicar a mesma amostra para vários consumidores.
+
+O que acontece se uma fila ficar cheia?
+  A amostra é descartada para essa fila, sem bloquear o dispatcher nem os
+  restantes consumidores.
+
+O que acontece se o Wi-Fi desaparecer?
+  A rede marca-se como desligada e tenta reconectar. A aquisição, o TFT,
+  o cartão SD e o BLE continuam.
+
+Por que existe format_version?
+  Para permitir evoluir a estrutura dos dados sem interpretar dados antigos
+  com um formato incorreto.
+
+Por que existe config_version?
+  Para rejeitar ficheiros JSON incompatíveis com a versão atual do firmware.
+
+Por que usar um mutex no cartão?
+  Para serializar o acesso ao SPI e ao sistema de ficheiros e evitar corrupção.
+
+As credenciais estão totalmente protegidas?
+  Não. Não aparecem nos logs e não podem ser lidas pelas características BLE,
+  mas ainda falta encriptação do ficheiro SD e emparelhamento BLE autenticado.
+
+O projeto está 100% terminado?
+  A resposta tecnicamente correta é que as funcionalidades principais estão
+  implementadas, mas ainda devem ser validados no hardware: build ESP-IDF 6.1,
+  MQTT real, BLE real, log separado de operações, deep sleep, atualização
+  dinâmica da configuração e segurança BLE completa.
