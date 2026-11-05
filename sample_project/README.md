@@ -12,10 +12,10 @@
 | **RF1** | Aquisição periódica DHT20 | funcional | - |
 | **RF2** | Visualização no TFT | funcional | — |
 | **RF3** | Indicação de estado por LED RGB | funcional | — |
-| **RF4** | Registo no microSD e log | não iniciado | — |
+| **RF4** | Registo no microSD e log | funcional | — |
 | **RF5** | Publicação telemetria remota | não iniciado | — |
 | **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
-| **RF7** | Leitura de configurações em JSON | não iniciado | — |
+| **RF7** | Leitura de configurações em JSON | funcional | — |
 | **RF8** | GATT Server BLE (Sensing Service) | não iniciado | — |
 | **RF9** | GATT proprietário de configuração | não iniciado | — |
 | **RF10** | Provisionamento em campo BLE | não iniciado | — |
