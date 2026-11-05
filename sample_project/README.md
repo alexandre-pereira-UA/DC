@@ -3,6 +3,34 @@
 **Estudantes:** 112771 e 119871  
 **Node ID:** 1036 | **Tópico Base:** `econode/1036/` | **UUID Base:** `E0C0DE00-0000-4000-8000-00000000040C`
 
+## Implementação atual
+
+Além da aquisição DHT20, o firmware inclui armazenamento FATFS no microSD
+(`telemetry.csv`), leitura de `/sdcard/econode.json`, dispatcher com fan-out
+para consumidores independentes, publicação MQTT/Wi-Fi com reconexão e
+serviços BLE Environmental Sensing e configuração/provisionamento. Falhas de hardware
+ou rede são degradadas para modo offline sem bloquear a aquisição; credenciais
+não são impressas nos logs. Os pinos permanecem centralizados em
+`main/board_pins.h` e cada módulo expõe apenas o seu `.h` público.
+
+Exemplo de configuração (não incluir credenciais no controlo de versões):
+
+```json
+{"sampling_period_s":2,"telemetry_period_s":30,"display_enabled":true,
+ "config_version":1,"node_id":1036,"mqtt_uri":"mqtts://broker.example:8883",
+ "mqtt_topic":"econode/1036/telemetry",
+ "wifi_ssid":"<ssid>","wifi_password":"<password>"}
+```
+
+O build ESP-IDF deve ser executado no ambiente ESP-IDF 6.1 com alvo
+`esp32c6` (`idf.py set-target esp32c6 && idf.py build`). Neste ambiente não
+está disponível o `idf.py`, pelo que a validação de compilação fica pendente
+para o container/placa.
+
+O serviço BLE padrão `0x181A` expõe temperatura `0x2A6E` e humidade `0x2A6F`
+em leitura/notificação. O serviço proprietário usa a base
+`E0C0DE00-0000-4000-8000-00000000040C`; credenciais são apenas write-only.
+
 ## Registo de Progresso Semanal
 
 ### Semana 1 (24/10 a 30/10)
