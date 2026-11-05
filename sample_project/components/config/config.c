@@ -1,0 +1,319 @@
+#include "config.h"
+#include "cJSON.h"
+#include "esp_log.h"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+
+static const char *TAG = "CONFIG";
+
+#define DEFAULT_CONFIG_VERSION     1
+#define DEFAULT_NODE_ID            1036
+#define DEFAULT_SAMPLING_PERIOD    2
+#define DEFAULT_TELEMETRY_URI      "mqtt://broker.hivemq.com:1883"
+#define DEFAULT_TELEMETRY_TOPIC    "econode/1036/"
+#define DEFAULT_BLE_UUID_BASE      "E0C0DE00-0000-4000-8000-00000000040C"
+
+typedef struct {
+    uint8_t  config_version;
+    uint16_t node_id;
+    uint32_t sampling_period_sec;
+    char     telemetry_uri[128];
+    char     telemetry_topic[64];
+    char     ble_uuid_base[40];
+    char     wifi_ssid[33];
+    char     wifi_pass[65];
+} app_config_t;
+
+static app_config_t s_cfg;
+static SemaphoreHandle_t s_cfg_mutex = NULL;
+static SemaphoreHandle_t s_spi_mutex = NULL;
+
+static void load_defaults(void) {
+    s_cfg.config_version = DEFAULT_CONFIG_VERSION;
+    s_cfg.node_id = DEFAULT_NODE_ID;
+    s_cfg.sampling_period_sec = DEFAULT_SAMPLING_PERIOD;
+    strncpy(s_cfg.telemetry_uri, DEFAULT_TELEMETRY_URI, sizeof(s_cfg.telemetry_uri));
+    strncpy(s_cfg.telemetry_topic, DEFAULT_TELEMETRY_TOPIC, sizeof(s_cfg.telemetry_topic));
+    strncpy(s_cfg.ble_uuid_base, DEFAULT_BLE_UUID_BASE, sizeof(s_cfg.ble_uuid_base));
+    s_cfg.wifi_ssid[0] = '\0'; // Vazio por omissão (ativa provisionamento RF10)
+    s_cfg.wifi_pass[0] = '\0'; // Vazio por omissão (sem credenciais hardcoded)
+}
+
+static cJSON* config_to_json(void) {
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return NULL;
+
+    cJSON_AddNumberToObject(root, "config_version", s_cfg.config_version);
+    cJSON_AddNumberToObject(root, "node_id", s_cfg.node_id);
+    cJSON_AddNumberToObject(root, "sampling_period", s_cfg.sampling_period_sec);
+    cJSON_AddStringToObject(root, "telemetry_uri", s_cfg.telemetry_uri);
+    cJSON_AddStringToObject(root, "telemetry_topic", s_cfg.telemetry_topic);
+    cJSON_AddStringToObject(root, "ble_uuid_base", s_cfg.ble_uuid_base);
+    cJSON_AddStringToObject(root, "wifi_ssid", s_cfg.wifi_ssid);
+    cJSON_AddStringToObject(root, "wifi_pass", s_cfg.wifi_pass);
+
+    return root;
+}
+
+esp_err_t config_save_to_sd(void) {
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
+    cJSON *root = config_to_json();
+    if (!root) {
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_ERR_NO_MEM;
+    }
+
+    char *json_str = cJSON_Print(root);
+    cJSON_Delete(root);
+    if (!json_str) {
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_ERR_NO_MEM;
+    }
+
+    // Escrita atómica: grava primeiro no ficheiro temporário
+    const char *tmp_path = "/sdcard/config.tmp";
+    FILE *f = fopen(tmp_path, "w");
+    if (!f) {
+        ESP_LOGE(TAG, "Failed to open %s", tmp_path);
+        free(json_str);
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_FAIL;
+    }
+
+    bool write_ok = (fputs(json_str, f) >= 0);
+    bool close_ok = (fclose(f) == 0);
+    free(json_str);
+
+    if (!write_ok || !close_ok) {
+        ESP_LOGE(TAG, "Write/Close failed for %s", tmp_path);
+        unlink(tmp_path);
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_FAIL;
+    }
+
+    // Substitui o ficheiro de forma segura
+    unlink(ECONODE_CONFIG_FILE_PATH);
+    rename(tmp_path, ECONODE_CONFIG_FILE_PATH);
+
+    if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+    ESP_LOGI(TAG, "Config securely persisted to %s", ECONODE_CONFIG_FILE_PATH);
+    return ESP_OK;
+}
+
+esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
+    s_spi_mutex = spi_mutex;
+    if (!s_cfg_mutex) {
+        s_cfg_mutex = xSemaphoreCreateMutex();
+    }
+
+    load_defaults();
+
+    if (!s_spi_mutex || xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
+        ESP_LOGW(TAG, "SPI unavailable, using default configuration.");
+        return ESP_OK;
+    }
+
+    // Recuperação: se config.json não existir mas existir config.tmp (queda anterior)
+    struct stat st;
+    if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0 && stat("/sdcard/config.tmp", &st) == 0) {
+        rename("/sdcard/config.tmp", ECONODE_CONFIG_FILE_PATH);
+    }
+
+    if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0) {
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        ESP_LOGI(TAG, "Config file missing. Generating initial %s...", ECONODE_CONFIG_FILE_PATH);
+        return config_save_to_sd();
+    }
+
+    FILE *f = fopen(ECONODE_CONFIG_FILE_PATH, "r");
+    if (!f) {
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_FAIL;
+    }
+
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+
+    char *buf = malloc(size + 1);
+    if (!buf) {
+        fclose(f);
+        if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+        return ESP_ERR_NO_MEM;
+    }
+
+    fread(buf, 1, size, f);
+    buf[size] = '\0';
+    fclose(f);
+    if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+
+    if (!root) {
+        ESP_LOGE(TAG, "Invalid JSON formatting in config file!");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
+
+    // Enforcing: Validação de versão
+    cJSON *ver = cJSON_GetObjectItem(root, "config_version");
+    if (!ver || !cJSON_IsNumber(ver) || ver->valueint != DEFAULT_CONFIG_VERSION) {
+        ESP_LOGE(TAG, "Unsupported or missing config_version!");
+        xSemaphoreGive(s_cfg_mutex);
+        cJSON_Delete(root);
+        return ESP_ERR_INVALID_VERSION;
+    }
+    s_cfg.config_version = (uint8_t)ver->valueint;
+
+    cJSON *item = cJSON_GetObjectItem(root, "node_id");
+    if (item && cJSON_IsNumber(item)) s_cfg.node_id = (uint16_t)item->valueint;
+
+    // Enforcing: Validação estrita do período [1..3600]
+    item = cJSON_GetObjectItem(root, "sampling_period");
+    if (item && cJSON_IsNumber(item)) {
+        if (item->valueint >= 1 && item->valueint <= 3600) {
+            s_cfg.sampling_period_sec = (uint32_t)item->valueint;
+        } else {
+            ESP_LOGW(TAG, "Sampling period %d out of range [1, 3600]. Kept default %lu s.",
+                     item->valueint, (unsigned long)s_cfg.sampling_period_sec);
+        }
+    }
+
+    item = cJSON_GetObjectItem(root, "telemetry_uri");
+    if (item && cJSON_IsString(item)) strncpy(s_cfg.telemetry_uri, item->valuestring, sizeof(s_cfg.telemetry_uri) - 1);
+
+    item = cJSON_GetObjectItem(root, "telemetry_topic");
+    if (item && cJSON_IsString(item)) strncpy(s_cfg.telemetry_topic, item->valuestring, sizeof(s_cfg.telemetry_topic) - 1);
+
+    item = cJSON_GetObjectItem(root, "ble_uuid_base");
+    if (item && cJSON_IsString(item)) strncpy(s_cfg.ble_uuid_base, item->valuestring, sizeof(s_cfg.ble_uuid_base) - 1);
+
+    item = cJSON_GetObjectItem(root, "wifi_ssid");
+    if (item && cJSON_IsString(item)) strncpy(s_cfg.wifi_ssid, item->valuestring, sizeof(s_cfg.wifi_ssid) - 1);
+
+    item = cJSON_GetObjectItem(root, "wifi_pass");
+    if (item && cJSON_IsString(item)) strncpy(s_cfg.wifi_pass, item->valuestring, sizeof(s_cfg.wifi_pass) - 1);
+
+    xSemaphoreGive(s_cfg_mutex);
+    cJSON_Delete(root);
+
+    // Não imprime o URI por segurança (RNF6)
+    ESP_LOGI(TAG, "Configuration successfully enforced: Node=%u, Period=%lu s",
+             s_cfg.node_id, (unsigned long)s_cfg.sampling_period_sec);
+    return ESP_OK;
+}
+
+// Getters Thread-Safe
+uint8_t config_get_version(void) {
+    return s_cfg.config_version;
+}
+
+uint16_t config_get_node_id(void) {
+    uint16_t id = DEFAULT_NODE_ID;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        id = s_cfg.node_id;
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return id;
+}
+
+uint32_t config_get_sampling_period(void) {
+    uint32_t period = DEFAULT_SAMPLING_PERIOD;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        period = s_cfg.sampling_period_sec;
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return period;
+}
+
+esp_err_t config_get_telemetry_uri(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.telemetry_uri, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_get_telemetry_topic(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.telemetry_topic, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_get_ble_uuid_base(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.ble_uuid_base, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_get_wifi_ssid(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.wifi_ssid, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_get_wifi_pass(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.wifi_pass, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+bool config_has_valid_wifi(void) {
+    bool valid = false;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        valid = (strlen(s_cfg.wifi_ssid) > 0);
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return valid;
+}
+
+esp_err_t config_set_sampling_period(uint32_t period_sec) {
+    if (period_sec < 1 || period_sec > 3600) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        s_cfg.sampling_period_sec = period_sec;
+        xSemaphoreGive(s_cfg_mutex);
+        return config_save_to_sd();
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_set_wifi(const char *ssid, const char *pass) {
+    if (!ssid || !pass) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(s_cfg.wifi_ssid, ssid, sizeof(s_cfg.wifi_ssid) - 1);
+        strncpy(s_cfg.wifi_pass, pass, sizeof(s_cfg.wifi_pass) - 1);
+        xSemaphoreGive(s_cfg_mutex);
+        return config_save_to_sd();
+    }
+    return ESP_ERR_TIMEOUT;
+}

@@ -1,3 +1,4 @@
-idf_component_register(SRCS "config_manager.c"
+idf_component_register(SRCS "config.c"
                        INCLUDE_DIRS "include"
-                       REQUIRES cjson nvs_flash)
+                       REQUIRES freertos cjson
+                       PRIV_REQUIRES log)

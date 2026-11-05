@@ -3,34 +3,6 @@
 **Estudantes:** 112771 e 119871  
 **Node ID:** 1036 | **Tópico Base:** `econode/1036/` | **UUID Base:** `E0C0DE00-0000-4000-8000-00000000040C`
 
-## Implementação atual
-
-Além da aquisição DHT20, o firmware inclui armazenamento FATFS no microSD
-(`telemetry.csv`), leitura de `/sdcard/econode.json`, dispatcher com fan-out
-para consumidores independentes, publicação MQTT/Wi-Fi com reconexão e
-serviços BLE Environmental Sensing e configuração/provisionamento. Falhas de hardware
-ou rede são degradadas para modo offline sem bloquear a aquisição; credenciais
-não são impressas nos logs. Os pinos permanecem centralizados em
-`main/board_pins.h` e cada módulo expõe apenas o seu `.h` público.
-
-Exemplo de configuração (não incluir credenciais no controlo de versões):
-
-```json
-{"sampling_period_s":2,"telemetry_period_s":30,"display_enabled":true,
- "config_version":1,"node_id":1036,"mqtt_uri":"mqtts://broker.example:8883",
- "mqtt_topic":"econode/1036/telemetry",
- "wifi_ssid":"<ssid>","wifi_password":"<password>"}
-```
-
-O build ESP-IDF deve ser executado no ambiente ESP-IDF 6.1 com alvo
-`esp32c6` (`idf.py set-target esp32c6 && idf.py build`). Neste ambiente não
-está disponível o `idf.py`, pelo que a validação de compilação fica pendente
-para o container/placa.
-
-O serviço BLE padrão `0x181A` expõe temperatura `0x2A6E` e humidade `0x2A6F`
-em leitura/notificação. O serviço proprietário usa a base
-`E0C0DE00-0000-4000-8000-00000000040C`; credenciais são apenas write-only.
-
 ---
 
 ## Tabela de Estado dos Requisitos
@@ -40,21 +12,21 @@ em leitura/notificação. O serviço proprietário usa a base
 | **RF1** | Aquisição periódica DHT20 | funcional | — |
 | **RF2** | Visualização no TFT | funcional | — |
 | **RF3** | Indicação de estado por LED RGB | funcional | — |
-| **RF4** | Registo no microSD e log | funcional | `components/storage/storage.c` |
-| **RF5** | Publicação telemetria remota | funcional | `components/network/network.c` |
-| **RF6** | Controlo de brilho por potenciómetro | funcional | — |
-| **RF7** | Leitura de configurações em JSON | funcional | `components/config/config_manager.c` |
-| **RF8** | GATT Server BLE (Sensing Service) | funcional | `components/ble/ble_services.c` |
-| **RF9** | GATT proprietário de configuração | funcional | `components/ble/ble_services.c` |
-| **RF10** | Provisionamento em campo BLE | em curso | `components/ble/ble_services.c` |
-| **RF11** | Estratégia de redução de consumo | em curso | PWM e ADR 0005 |
-| **RNF1** | Distribuição por tarefas sem bloqueio | funcional | `components/dispatcher/dispatcher.c` |
-| **RNF2** | Tolerância a falhas na rede | funcional | `components/network/network.c` |
+| **RF4** | Registo no microSD e log | não iniciado | — |
+| **RF5** | Publicação telemetria remota | não iniciado | — |
+| **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
+| **RF7** | Leitura de configurações em JSON | não iniciado | — |
+| **RF8** | GATT Server BLE (Sensing Service) | não iniciado | — |
+| **RF9** | GATT proprietário de configuração | não iniciado | — |
+| **RF10** | Provisionamento em campo BLE | não iniciado | — |
+| **RF11** | Estratégia de redução de consumo | não iniciado | — |
+| **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
+| **RNF2** | Tolerância a falhas na rede | não iniciado | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
 | **RNF4** | Interface simples e intuitiva | em curso | — |
-| **RNF5** | Alteração parâmetros sem recompilar | funcional | `components/config/config_manager.c` |
-| **RNF6** | Práticas de segurança robustas | em curso | Credenciais sem logs; BLE write-only |
-| **RNF7** | Interfaces públicas e independência | funcional | Interfaces `.h` por componente |
+| **RNF5** | Alteração parâmetros sem recompilar | não iniciado | — |
+| **RNF6** | Práticas de segurança robustas | não iniciado | — |
+| **RNF7** | Interfaces públicas e independência | em curso | — |
 
 ---
 

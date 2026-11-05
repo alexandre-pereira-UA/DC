@@ -1,25 +1,23 @@
 #include "display.h"
+#include "board_pins.h"
+#include "freertos/queue.h"
+#include "sample_data.h"
+#include "system_status.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "esp_adc/adc_oneshot.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_log.h"
 #include <string.h>
 #include <stdio.h>
 #include <ctype.h>
 
+
 static const char *TAG = "DISPLAY";
-
-#define PIN_MOSI        19
-#define PIN_CLK         21
-#define PIN_TFT_CS      22
-#define PIN_DC          23
-#define PIN_RST         11
-#define PIN_LIT         10  
-#define PIN_POT_ADC     ADC_CHANNEL_0 
-
+#define PIN_POT_ADC     ADC_CHANNEL_0
 #define LCD_WIDTH       160
 #define LCD_HEIGHT      80
 
@@ -34,6 +32,7 @@ static const char *TAG = "DISPLAY";
 static spi_device_handle_t s_spi_dev = NULL;
 static adc_oneshot_unit_handle_t s_adc_handle = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
+static SemaphoreHandle_t s_spi_mutex = NULL;
 
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
@@ -59,6 +58,10 @@ static const uint8_t font5x7[][5] = {
     {0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},
     {0x40,0x40,0x40,0x40,0x40},{0x00,0x01,0x02,0x04,0x00}
 };
+
+void display_set_spi_mutex(SemaphoreHandle_t mutex) {
+    s_spi_mutex = mutex;
+}
 
 static void lcd_cmd(uint8_t cmd) {
     gpio_set_level(PIN_DC, 0);
@@ -88,6 +91,10 @@ static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
 }
 
 static void lcd_flush(void) {
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return; 
+    }
+    
     lcd_set_window(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1);
     gpio_set_level(PIN_DC, 1);
     spi_transaction_t t = {
@@ -95,6 +102,11 @@ static void lcd_flush(void) {
         .tx_buffer = s_framebuffer,
     };
     spi_device_transmit(s_spi_dev, &t);
+
+    // DEVOLVER O MUTEX: Essencial para não bloquear o MicroSD nem o próximo desenho!
+    if (s_spi_mutex) {
+        xSemaphoreGive(s_spi_mutex);
+    }
 }
 
 static void draw_pixel(int x, int y, uint16_t color) {
@@ -153,7 +165,6 @@ static void backlight_pot_task(void *pvParameters) {
 }
 
 esp_err_t display_init(void) {
-    
     gpio_config_t io_conf = {
         .pin_bit_mask = (1ULL << PIN_DC) | (1ULL << PIN_RST),
         .mode = GPIO_MODE_OUTPUT,
@@ -186,7 +197,6 @@ esp_err_t display_init(void) {
     lcd_cmd(0x21);
     lcd_cmd(0x29); vTaskDelay(pdMS_TO_TICKS(100)); 
 
-    
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
     lcd_flush();
 
@@ -228,7 +238,7 @@ esp_err_t display_init(void) {
     return ESP_OK;
 }
 
-void display_update_status(const char *net_status, const char *ble_status) {
+static void display_update_status(const char *net_status, const char *ble_status) {
     fill_rect(0, 0, LCD_WIDTH, 14, 0x0010);
     char bar[32];
     snprintf(bar, sizeof(bar), "WIFI:%-4s BLE:%-4s", net_status, ble_status);
@@ -237,23 +247,79 @@ void display_update_status(const char *net_status, const char *ble_status) {
     lcd_flush();
 }
 
-void display_update_sensor_data(float temp, float hum) {
+static void display_update_sensor_data(const sensor_sample_t *sample) {
     fill_rect(0, 16, LCD_WIDTH, 64, COLOR_BLACK);
     char buf[24];
-    snprintf(buf, sizeof(buf), "T: %.1f C", temp);
-    draw_string(8, 22, buf, COLOR_RED, 2);
 
-    snprintf(buf, sizeof(buf), "H: %.1f %%", hum);
-    draw_string(8, 48, buf, COLOR_GREEN, 2);
+    if (!(sample->flags & SAMPLE_FLAG_VALID)) {
+        draw_string(8, 22, "T: ERR", COLOR_RED, 2);
+        draw_string(8, 48, "H: ERR", COLOR_RED, 2);
+    } else {
+        snprintf(buf, sizeof(buf), "T: %.1f C", sample->temperature);
+        draw_string(8, 22, buf, COLOR_RED, 2);
+
+        snprintf(buf, sizeof(buf), "H: %.1f %%", sample->humidity);
+        draw_string(8, 48, buf, COLOR_GREEN, 2);
+    }
     lcd_flush();
 }
 
-void display_show_boot_screen(uint16_t node_id) {
+void display_show_boot_screen(uint16_t node_id, const char *topic_base, const char *uuid_base) {
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
-    draw_string(14, 15, "ECONODE v1.0", COLOR_GREEN, 2);
-    char id_str[24];
-    snprintf(id_str, sizeof(id_str), "NODE ID: %u", node_id);
-    draw_string(24, 45, id_str, COLOR_YELLOW, 1);
-    draw_string(18, 62, "INITIALIZING...", COLOR_WHITE, 1);
+
+    // Linha 1: Cabeçalho
+    draw_string(6, 4, "ECONODE MONITOR", COLOR_CYAN, 1);
+
+    // Linha 2: Node ID
+    char buf_id[24];
+    snprintf(buf_id, sizeof(buf_id), "ID: %u", node_id);
+    draw_string(6, 16, buf_id, COLOR_YELLOW, 1);
+
+    // Linha 3: Tópico Base
+    char buf_topic[32];
+    snprintf(buf_topic, sizeof(buf_topic), "TOPIC: %s", topic_base ? topic_base : "N/A");
+    draw_string(6, 28, buf_topic, COLOR_WHITE, 1);
+
+    // Linhas 4 e 5: UUID Base repartido em 2 linhas para caber na largura de 160 px
+    draw_string(6, 40, "UUID BASE:", COLOR_GREEN, 1);
+    if (uuid_base && strlen(uuid_base) >= 36) {
+        char uuid_part1[20];
+        char uuid_part2[20];
+        snprintf(uuid_part1, sizeof(uuid_part1), "%.18s", uuid_base);
+        snprintf(uuid_part2, sizeof(uuid_part2), "%s", uuid_base + 18);
+        draw_string(6, 52, uuid_part1, COLOR_GREEN, 1);
+        draw_string(6, 62, uuid_part2, COLOR_GREEN, 1);
+    } else {
+        draw_string(6, 52, uuid_base ? uuid_base : "N/A", COLOR_GREEN, 1);
+    }
+
     lcd_flush();
+}
+
+static void display_task(void *arg) {
+    QueueHandle_t q = (QueueHandle_t)arg;
+    sensor_sample_t sample;
+    const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP | SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN;
+    uint32_t shown = 0;
+    bool first = true;
+
+    for (;;) {
+        if (xQueueReceive(q, &sample, pdMS_TO_TICKS(250)) == pdTRUE) {
+            display_update_sensor_data(&sample);
+        }
+
+        uint32_t st = system_status_get() & mask;
+        if (first || st != shown) {
+            first = false;
+            shown = st;
+            const char *net = (st & SYS_STATUS_SERVER_UP) ? "SRV" : (st & SYS_STATUS_WIFI_UP) ? "WIFI" : "OFF";
+            const char *ble = (st & SYS_STATUS_BLE_CONN) ? "CONN" : (st & SYS_STATUS_BLE_ADV) ? "ADV" : "OFF";
+            display_update_status(net, ble);
+        }
+    }
+}
+
+esp_err_t display_start(QueueHandle_t sample_queue) {
+    if (sample_queue == NULL) return ESP_ERR_INVALID_ARG;
+    return (xTaskCreate(display_task, "display_task", 4096, sample_queue, 3, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }
