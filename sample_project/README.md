@@ -9,7 +9,7 @@
 
 | Req. | Descrição abreviada | Estado | Evidência de validação |
 | :--- | :--- | :--- | :--- |
-| **RF1** | Aquisição periódica DHT20 | funcional | — |
+| **RF1** | Aquisição periódica DHT20 | funcional | - |
 | **RF2** | Visualização no TFT | funcional | — |
 | **RF3** | Indicação de estado por LED RGB | funcional | — |
 | **RF4** | Registo no microSD e log | não iniciado | — |

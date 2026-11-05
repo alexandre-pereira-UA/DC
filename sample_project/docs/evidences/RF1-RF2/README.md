@@ -2,7 +2,7 @@
 
 ## Evidência
 * Vídeo curto do comportamento (`ErrWithoutSensor.mp4`).
-* Imagens (`Visualization_Data.jpeg`) e (`Temp_Hum_TFT.jpeg`).
+* Imagens (`Visualization_Data.jpeg`) / (`Temp_Hum_TFT.jpeg`).
 
 ## Modelo de teste (Arrancar sem o DHT20 ligado e ligá-lo depois)
 | Campo | Valor |
