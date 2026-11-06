@@ -20,6 +20,6 @@
 | Teste | Com o programa a correr, retirar o cartão SD e voltar a recolocá-lo |
 | Procedimento | 1. Com o sistema em funcionamento normal (LED a verde, ecrã com "SD:OK" e dados a gravar), retirar o cartão microSD da ranhura.<br>2. Observar a sinalização no LED e na barra superior do ecrã TFT.<br>3. Verificar se as leituras de temperatura e humidade continuam ativas.<br>4. Voltar a introduzir o cartão microSD na ranhura sem reiniciar a placa. |
 | Resultado obtido 1 | Ao retirar o cartão, a escrita é suspensa de forma segura e a barra do ecrã TFT muda de "SD:OK" para "SD:ERR" a vermelho. |
-| Resultado obtido 2 | O LED RGB comuta de verde para vermelho (sinalização de erro `SYS_STATUS_SD_ERROR`). |
+| Resultado obtido 2 | O LED RGB comuta de verde para vermelho  |
 | Resultado obtido 3 | O nó continua a adquirir do sensor e a atualizar os valores no ecrã TFT sem qualquer bloqueio do microcontrolador  |
 | Resultado obtido 4 | Ao reinserir o cartão microSD, o sistema remonta o sistema de ficheiros automaticamente, o LED volta a verde, o ecrã retorna a "SD:OK" e a gravação em CSV é retomada sem necessidade de reset. |
