@@ -238,31 +238,6 @@ esp_err_t display_init(void) {
     return ESP_OK;
 }
 
-static void display_update_status(const char *net_status, const char *ble_status) {
-    fill_rect(0, 0, LCD_WIDTH, 14, 0x0010);
-    char bar[32];
-    snprintf(bar, sizeof(bar), "WIFI:%-4s BLE:%-4s", net_status, ble_status);
-    draw_string(4, 3, bar, COLOR_CYAN, 1);
-    fill_rect(0, 14, LCD_WIDTH, 1, COLOR_WHITE);
-    lcd_flush();
-}
-
-static void display_update_sensor_data(const sensor_sample_t *sample) {
-    fill_rect(0, 16, LCD_WIDTH, 64, COLOR_BLACK);
-    char buf[24];
-
-    if (!(sample->flags & SAMPLE_FLAG_VALID)) {
-        draw_string(8, 22, "T: ERR", COLOR_RED, 2);
-        draw_string(8, 48, "H: ERR", COLOR_RED, 2);
-    } else {
-        snprintf(buf, sizeof(buf), "T: %.1f C", sample->temperature);
-        draw_string(8, 22, buf, COLOR_RED, 2);
-
-        snprintf(buf, sizeof(buf), "H: %.1f %%", sample->humidity);
-        draw_string(8, 48, buf, COLOR_GREEN, 2);
-    }
-    lcd_flush();
-}
 
 void display_show_boot_screen(uint16_t node_id, const char *topic_base, const char *uuid_base) {
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
@@ -296,10 +271,46 @@ void display_show_boot_screen(uint16_t node_id, const char *topic_base, const ch
     lcd_flush();
 }
 
+static void display_update_status(const char *net, const char *ble, const char *sd, bool sd_bad) {
+    fill_rect(0, 0, LCD_WIDTH, 14, 0x0010);
+
+    char bar[24];
+    snprintf(bar, sizeof(bar), "WIFI:%-3s BLE:%-3s", net, ble);        /* 16 characters */
+    draw_string(4, 3, bar, COLOR_CYAN, 1);
+
+    char sd_txt[8];
+    snprintf(sd_txt, sizeof(sd_txt), "SD:%s", sd);
+    draw_string(4 + 17 * 6, 3, sd_txt, sd_bad ? COLOR_RED : COLOR_GREEN, 1);
+
+    fill_rect(0, 14, LCD_WIDTH, 1, COLOR_WHITE);
+    lcd_flush();
+}
+
+static void display_update_sensor_data(const sensor_sample_t *sample);   // forward declaration (podes manter)
+
+static void display_update_sensor_data(const sensor_sample_t *sample) {
+    fill_rect(0, 16, LCD_WIDTH, 64, COLOR_BLACK);
+    char buf[24];
+
+    if (!(sample->flags & SAMPLE_FLAG_VALID)) {
+        draw_string(8, 22, "T: ERR", COLOR_RED, 2);
+        draw_string(8, 48, "H: ERR", COLOR_RED, 2);
+    } else {
+        snprintf(buf, sizeof(buf), "T: %.1f C", sample->temperature);
+        draw_string(8, 22, buf, COLOR_RED, 2);
+
+        snprintf(buf, sizeof(buf), "H: %.1f %%", sample->humidity);
+        draw_string(8, 48, buf, COLOR_GREEN, 2);
+    }
+    lcd_flush();
+}
+
 static void display_task(void *arg) {
     QueueHandle_t q = (QueueHandle_t)arg;
     sensor_sample_t sample;
-    const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP | SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN;
+    const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
+                          SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN |
+                          SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL;
     uint32_t shown = 0;
     bool first = true;
 
@@ -312,9 +323,11 @@ static void display_task(void *arg) {
         if (first || st != shown) {
             first = false;
             shown = st;
-            const char *net = (st & SYS_STATUS_SERVER_UP) ? "SRV" : (st & SYS_STATUS_WIFI_UP) ? "WIFI" : "OFF";
-            const char *ble = (st & SYS_STATUS_BLE_CONN) ? "CONN" : (st & SYS_STATUS_BLE_ADV) ? "ADV" : "OFF";
-            display_update_status(net, ble);
+            const char *net = (st & SYS_STATUS_SERVER_UP) ? "SRV" : (st & SYS_STATUS_WIFI_UP) ? "WF" : "OFF";
+            const char *ble = (st & SYS_STATUS_BLE_CONN) ? "CON" : (st & SYS_STATUS_BLE_ADV) ? "ADV" : "OFF";
+            const char *sd  = (st & SYS_STATUS_SD_ERROR) ? "ERR" : (st & SYS_STATUS_SD_FULL) ? "FUL" : "OK";
+            bool sd_bad = (st & (SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL)) != 0;
+            display_update_status(net, ble, sd, sd_bad);
         }
     }
 }

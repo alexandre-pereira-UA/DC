@@ -24,6 +24,7 @@ static const char *TAG = "MAIN_APP";
 
 void app_main(void) {
     ESP_LOGI(TAG, "=== EcoNode Booting ===");
+    ESP_LOGI(TAG, "=== FIRMWARE BUILD %s %s ===", __DATE__, __TIME__);
 
     // 1. Estado Partilhado
     ESP_ERROR_CHECK(system_status_init());
