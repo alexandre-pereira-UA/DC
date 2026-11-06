@@ -15,15 +15,15 @@ static const char *TAG = "STORAGE";
 
 #define MIN_FREE_SPACE_MB          5
 #define AUDIT_LOG_FORMAT_VERSION   1
-#define SD_PROBE_PERIOD_MS         1000   /* card present: probe every second */
-#define SD_RETRY_PERIOD_MS         3000   /* card absent: remount attempts (each holds the SPI mutex) */
+#define SD_PROBE_PERIOD_MS         1000   
+#define SD_RETRY_PERIOD_MS         3000   
 
 #define CSV_HEADER    "format_version,timestamp_ms,counter,temp_c,hum_pct\n"
 #define AUDIT_HEADER  "format_version,timestamp_ms,level,code,message\n"
 
 static sdmmc_card_t *s_card = NULL;
 static int s_cs_pin = -1;
-static bool s_card_ok = false;            /* written only by storage_task once it is running */
+static bool s_card_ok = false;            
 static SemaphoreHandle_t s_spi_mutex = NULL;
 static QueueHandle_t s_sample_queue = NULL;
 static QueueHandle_t s_log_queue = NULL;
@@ -41,7 +41,6 @@ esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     return ESP_OK;
 }
 
-/* ---------- mount / unmount (call with the SPI mutex held) ---------- */
 
 static esp_err_t mount_card(void) {
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
@@ -65,12 +64,11 @@ static esp_err_t mount_card(void) {
 
 static void unmount_card(void) {
     if (s_card != NULL) {
-        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, s_card);   /* frees s_card, keeps the SPI bus */
+        esp_vfs_fat_sdcard_unmount(MOUNT_POINT, s_card);   
         s_card = NULL;
     }
 }
 
-/* ---------- file helpers ---------- */
 
 static bool append_line(const char *path, const char *line) {
     FILE *f = fopen(path, "a");
@@ -110,7 +108,6 @@ static bool prepare_files(void) {
     return ok;
 }
 
-/* ---------- card supervision ---------- */
 
 static void card_lost(const char *why) {
     if (s_card_ok) {
@@ -118,18 +115,16 @@ static void card_lost(const char *why) {
         oplog_log(OPLOG_LEVEL_ERROR, 1004, "SD card removed or not responding");
     }
     s_card_ok = false;
-    system_status_set(SYS_STATUS_SD_ERROR);        /* red LED + "SD:ERR" on the TFT */
+    system_status_set(SYS_STATUS_SD_ERROR);        
 }
 
-/* Reads sector 0 straight from the card (bypasses the FatFs cache) */
-/* Reads sector 0 straight from the card (bypasses the FatFs cache) */
+
 static esp_err_t probe_card(void) {
     static uint8_t sector[512] __attribute__((aligned(4)));
     if (s_card == NULL) return ESP_ERR_INVALID_STATE;
     return sdmmc_read_sectors(s_card, sector, 0, 1);
 }
 
-/* Returns true only in the cycle in which the card has just been recovered. */
 static bool sd_supervise(uint32_t *lost_samples) {
     bool recovered = false;
 
@@ -168,14 +163,12 @@ static bool sd_supervise(uint32_t *lost_samples) {
     return recovered;
 }
 
-/* A failed write means the card is gone (or broken): flag it right away */
 static void on_write_result(bool ok) {
     if (!ok) {
         card_lost("write failed");
     }
 }
 
-/* ---------- task ---------- */
 
 static void storage_task(void *pvParameters) {
     sensor_sample_t sample;
@@ -188,7 +181,6 @@ static void storage_task(void *pvParameters) {
     char line[160];
     ESP_LOGI(TAG, "storage_task: SD hot-plug supervision enabled");
 
-    /* Initial state: card mounted by storage_mount_sd(), or absent */
     if (s_card != NULL && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         s_card_ok = prepare_files();
         if (s_card_ok) {
@@ -211,7 +203,6 @@ static void storage_task(void *pvParameters) {
                             pdMS_TO_TICKS(s_card_ok ? SD_PROBE_PERIOD_MS : SD_RETRY_PERIOD_MS);
 
     for (;;) {
-        /* 0. Supervise the card: detect removal, remount after reinsertion */
         if ((int32_t)(xTaskGetTickCount() - next_check) >= 0) {
             if (sd_supervise(&lost_samples)) {
                 if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
@@ -223,7 +214,6 @@ static void storage_task(void *pvParameters) {
                          pdMS_TO_TICKS(s_card_ok ? SD_PROBE_PERIOD_MS : SD_RETRY_PERIOD_MS);
         }
 
-        /* 1. Audit entries: only drained while the card is usable (they wait in the queue otherwise) */
         while (s_card_ok && xQueueReceive(s_log_queue, &log_entry, 0) == pdTRUE) {
             const char *lvl = (log_entry.level == OPLOG_LEVEL_INFO) ? "INFO" :
                               (log_entry.level == OPLOG_LEVEL_WARN) ? "WARN" : "ERROR";
@@ -247,13 +237,12 @@ static void storage_task(void *pvParameters) {
             }
         }
 
-        /* 2. Samples */
         if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(100)) != pdTRUE) {
             continue;
         }
 
         if (!s_card_ok) {
-            lost_samples++;                /* no card: count the sample, do not block anyone */
+            lost_samples++;                
             continue;
         }
 
@@ -305,7 +294,6 @@ static void storage_task(void *pvParameters) {
     }
 }
 
-/* ---------- public API ---------- */
 
 esp_err_t storage_mount_sd(int cs_pin, SemaphoreHandle_t spi_mutex) {
     s_spi_mutex = spi_mutex;

@@ -29,4 +29,4 @@ esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue
  */
 esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb);
 
-#endif // STORAGE_H
+#endif 

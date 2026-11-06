@@ -25,8 +25,8 @@ typedef struct {
 esp_err_t oplog_init(QueueHandle_t log_queue);
 
 /**
- * @brief Regista um evento no log de auditoria (não-bloqueante).
- * @note RNF6: Não passar senhas ou credenciais Wi-Fi nesta função!
+ * @brief Regista um evento no log de auditoria
+ * @note 
  */
 void oplog_log(oplog_level_t level, uint16_t code, const char *msg);
 

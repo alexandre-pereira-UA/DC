@@ -36,10 +36,10 @@ void status_led_set_state(led_system_state_t state) {
     if (!s_led_strip) return;
 
     switch (state) {
-        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, 0, 0, 35, 0);  break;  /* green  */
-        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, 0, 40, 0, 0);  break;  /* red    */
-        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, 0, 35, 30, 0); break;  /* yellow */
-        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, 0, 0, 0, 45);  break;  /* blue   */
+        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, 0, 0, 35, 0);  break;  /* Verde Sporting  */
+        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, 0, 40, 0, 0);  break;  /* Vermelho Benfica    */
+        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, 0, 35, 30, 0); break;  /* Amarelo Beira-Mar */
+        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, 0, 0, 0, 45);  break;  /* Azul Porto   */
     }
     led_strip_refresh(s_led_strip);
 }

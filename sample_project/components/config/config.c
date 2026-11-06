@@ -37,8 +37,8 @@ static void load_defaults(void) {
     strncpy(s_cfg.telemetry_uri, DEFAULT_TELEMETRY_URI, sizeof(s_cfg.telemetry_uri));
     strncpy(s_cfg.telemetry_topic, DEFAULT_TELEMETRY_TOPIC, sizeof(s_cfg.telemetry_topic));
     strncpy(s_cfg.ble_uuid_base, DEFAULT_BLE_UUID_BASE, sizeof(s_cfg.ble_uuid_base));
-    s_cfg.wifi_ssid[0] = '\0'; // Vazio por omissão (ativa provisionamento RF10)
-    s_cfg.wifi_pass[0] = '\0'; // Vazio por omissão (sem credenciais hardcoded)
+    s_cfg.wifi_ssid[0] = '\0'; 
+    s_cfg.wifi_pass[0] = '\0'; 
 }
 
 static cJSON* config_to_json(void) {
@@ -75,7 +75,6 @@ esp_err_t config_save_to_sd(void) {
         return ESP_ERR_NO_MEM;
     }
 
-    // Escrita atómica: grava primeiro no ficheiro temporário
     const char *tmp_path = "/sdcard/config.tmp";
     FILE *f = fopen(tmp_path, "w");
     if (!f) {
@@ -96,7 +95,6 @@ esp_err_t config_save_to_sd(void) {
         return ESP_FAIL;
     }
 
-    // Substitui o ficheiro de forma segura
     unlink(ECONODE_CONFIG_FILE_PATH);
     rename(tmp_path, ECONODE_CONFIG_FILE_PATH);
 
@@ -118,7 +116,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
         return ESP_OK;
     }
 
-    // Recuperação: se config.json não existir mas existir config.tmp (queda anterior)
     struct stat st;
     if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0 && stat("/sdcard/config.tmp", &st) == 0) {
         rename("/sdcard/config.tmp", ECONODE_CONFIG_FILE_PATH);
@@ -162,7 +159,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
 
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
 
-    // Enforcing: Validação de versão
     cJSON *ver = cJSON_GetObjectItem(root, "config_version");
     if (!ver || !cJSON_IsNumber(ver) || ver->valueint != DEFAULT_CONFIG_VERSION) {
         ESP_LOGE(TAG, "Unsupported or missing config_version!");
@@ -175,7 +171,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     cJSON *item = cJSON_GetObjectItem(root, "node_id");
     if (item && cJSON_IsNumber(item)) s_cfg.node_id = (uint16_t)item->valueint;
 
-    // Enforcing: Validação estrita do período [1..3600]
     item = cJSON_GetObjectItem(root, "sampling_period");
     if (item && cJSON_IsNumber(item)) {
         if (item->valueint >= 1 && item->valueint <= 3600) {
@@ -204,13 +199,11 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     xSemaphoreGive(s_cfg_mutex);
     cJSON_Delete(root);
 
-    // Não imprime o URI por segurança (RNF6)
     ESP_LOGI(TAG, "Configuration successfully enforced: Node=%u, Period=%lu s",
              s_cfg.node_id, (unsigned long)s_cfg.sampling_period_sec);
     return ESP_OK;
 }
 
-// Getters Thread-Safe
 uint8_t config_get_version(void) {
     return s_cfg.config_version;
 }

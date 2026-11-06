@@ -103,7 +103,6 @@ static void lcd_flush(void) {
     };
     spi_device_transmit(s_spi_dev, &t);
 
-    // DEVOLVER O MUTEX: Essencial para não bloquear o MicroSD nem o próximo desenho!
     if (s_spi_mutex) {
         xSemaphoreGive(s_spi_mutex);
     }
@@ -242,20 +241,16 @@ esp_err_t display_init(void) {
 void display_show_boot_screen(uint16_t node_id, const char *topic_base, const char *uuid_base) {
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
 
-    // Linha 1: Cabeçalho
     draw_string(6, 4, "ECONODE MONITOR", COLOR_CYAN, 1);
 
-    // Linha 2: Node ID
     char buf_id[24];
     snprintf(buf_id, sizeof(buf_id), "ID: %u", node_id);
     draw_string(6, 16, buf_id, COLOR_YELLOW, 1);
 
-    // Linha 3: Tópico Base
     char buf_topic[32];
     snprintf(buf_topic, sizeof(buf_topic), "TOPIC: %s", topic_base ? topic_base : "N/A");
     draw_string(6, 28, buf_topic, COLOR_WHITE, 1);
 
-    // Linhas 4 e 5: UUID Base repartido em 2 linhas para caber na largura de 160 px
     draw_string(6, 40, "UUID BASE:", COLOR_GREEN, 1);
     if (uuid_base && strlen(uuid_base) >= 36) {
         char uuid_part1[20];
@@ -275,7 +270,7 @@ static void display_update_status(const char *net, const char *ble, const char *
     fill_rect(0, 0, LCD_WIDTH, 14, 0x0010);
 
     char bar[24];
-    snprintf(bar, sizeof(bar), "WIFI:%-3s BLE:%-3s", net, ble);        /* 16 characters */
+    snprintf(bar, sizeof(bar), "WIFI:%-3s BLE:%-3s", net, ble);        
     draw_string(4, 3, bar, COLOR_CYAN, 1);
 
     char sd_txt[8];
@@ -286,7 +281,7 @@ static void display_update_status(const char *net, const char *ble, const char *
     lcd_flush();
 }
 
-static void display_update_sensor_data(const sensor_sample_t *sample);   // forward declaration (podes manter)
+static void display_update_sensor_data(const sensor_sample_t *sample);   
 
 static void display_update_sensor_data(const sensor_sample_t *sample) {
     fill_rect(0, 16, LCD_WIDTH, 64, COLOR_BLACK);

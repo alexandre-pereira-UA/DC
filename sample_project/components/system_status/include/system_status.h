@@ -2,8 +2,7 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-/* System state bits. Modules SET their own state here; the LED and the display
- * only READ it, so they never depend on the modules that produce it (RNF7). */
+
 #define SYS_STATUS_WIFI_UP        (1u << 0)
 #define SYS_STATUS_SERVER_UP      (1u << 1)
 #define SYS_STATUS_BLE_ADV        (1u << 2)
