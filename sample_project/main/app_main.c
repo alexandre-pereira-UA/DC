@@ -3,6 +3,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "nvs_flash.h"
 #include "driver/spi_master.h"
 
 #include "board_pins.h"
@@ -14,25 +15,37 @@
 #include "sample_hub.h"
 #include "sensor_dht20.h"
 #include "config.h"
+#include "ble.h"
 
 static const char *TAG = "MAIN_APP";
 
+// Capacidades das filas e buffers (dimensionamento justificado nos ADRs 0001 e 0003)
 #define MSG_BUFFER_CAPACITY_SAMPLES  5
 #define DISPLAY_QUEUE_LEN            2
 #define STORAGE_QUEUE_LEN            16
+#define BLE_QUEUE_LEN                4
 #define OPLOG_QUEUE_LEN              16
 
 void app_main(void) {
     ESP_LOGI(TAG, "=== EcoNode Booting ===");
-    ESP_LOGI(TAG, "=== FIRMWARE BUILD %s %s ===", __DATE__, __TIME__);
 
+    // 0. Inicializar NVS Flash (Obrigatório para o controlador Bluetooth e Wi-Fi)
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret);
+
+    // 1. Estado Partilhado do Sistema (Event Group - Layer 5)
     ESP_ERROR_CHECK(system_status_init());
 
+    // 2. LED RGB de Estado (RF3) - Corre auto-teste das 4 cores e inicia tarefa
     ESP_ERROR_CHECK(status_led_init(PIN_STATUS_LED));
     status_led_selftest();
     ESP_ERROR_CHECK(status_led_start_task());
-    status_led_demo_button_start(PIN_BUTTON_BOOT); 
 
+    // 3. Barramento SPI2_HOST partilhado + Mutex de arbitragem (ADR 0002)
     SemaphoreHandle_t spi_mutex = xSemaphoreCreateMutex();
     assert(spi_mutex != NULL);
 
@@ -46,46 +59,64 @@ void app_main(void) {
     };
     ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO));
 
+    // 4. Inicializar subsistema gráfico do Display ST7735 (RF2 / RF6)
     display_set_spi_mutex(spi_mutex);
     ESP_ERROR_CHECK(display_init());
 
+    // 5. Montar Cartão microSD e carregar Configuração JSON (RF4 / RF7)
     bool sd_ok = (storage_mount_sd(PIN_SD_CS, spi_mutex) == ESP_OK);
     esp_err_t cfg_err = config_init(sd_ok ? spi_mutex : NULL);
     if (cfg_err != ESP_OK) {
-        system_status_set(SYS_STATUS_SD_ERROR); 
-        ESP_LOGE(TAG, "Configuration enforcing failed!");
+        ESP_LOGE(TAG, "Config enforcement failed! Signaling error.");
+        system_status_set(SYS_STATUS_SD_ERROR);
     }
 
-    char topic_buf[64];
-    char uuid_buf[40];
+    // 6. Apresentar Ecrã de Boot com valores dinâmicos do JSON (Pág. 4 do PDF)
+    char topic_buf[64] = {0};
+    char uuid_buf[40] = {0};
     config_get_telemetry_topic(topic_buf, sizeof(topic_buf));
     config_get_ble_uuid_base(uuid_buf, sizeof(uuid_buf));
     display_show_boot_screen(config_get_node_id(), topic_buf, uuid_buf);
-    vTaskDelay(pdMS_TO_TICKS(1800));
+    vTaskDelay(pdMS_TO_TICKS(1800)); // Mantém visível durante 1.8 segundos
 
+    // 7. Serviço de Auditoria / Oplog (RF4)
     QueueHandle_t oplog_queue = xQueueCreate(OPLOG_QUEUE_LEN, sizeof(oplog_entry_t));
     assert(oplog_queue != NULL);
     ESP_ERROR_CHECK(oplog_init(oplog_queue));
 
+    // 8. Inicializar Barramento de Distribuição de Amostras (sample_hub / Dispatcher)
     ESP_ERROR_CHECK(sample_hub_init(MSG_BUFFER_CAPACITY_SAMPLES));
 
+    // Consumidor 1: Ecrã TFT (Fila com profundidade 2)
     QueueHandle_t display_queue = sample_hub_subscribe("display", DISPLAY_QUEUE_LEN);
     assert(display_queue != NULL);
     ESP_ERROR_CHECK(display_start(display_queue));
 
+    // Consumidor 2: Cartão microSD (Fila com profundidade 16, apenas se montado)
     if (sd_ok) {
         QueueHandle_t storage_queue = sample_hub_subscribe("storage", STORAGE_QUEUE_LEN);
         assert(storage_queue != NULL);
         ESP_ERROR_CHECK(storage_start_task(storage_queue, oplog_queue, spi_mutex));
-        oplog_log(OPLOG_LEVEL_INFO, 1000, "EcoNode started with JSON configuration");
+        oplog_log(OPLOG_LEVEL_INFO, 1000, "EcoNode booted successfully");
+    } else {
+        ESP_LOGW(TAG, "Running without local storage (microSD absent).");
     }
 
+    // Consumidor 3: Bluetooth Low Energy ESS (RF8 - Fila com profundidade 4)
+    QueueHandle_t ble_queue = sample_hub_subscribe("ble", BLE_QUEUE_LEN);
+    assert(ble_queue != NULL);
+    ESP_ERROR_CHECK(ble_start(ble_queue));
+
+    // Iniciar a tarefa Dispatcher (Lê do Message Buffer e distribui pelas 3 filas)
     ESP_ERROR_CHECK(sample_hub_start());
 
+    // 9. Inicializar Sensor DHT20 (RF1) - Lê o período do JSON ciclo a ciclo (On-The-Fly)
     if (dht20_init(PIN_I2C_SDA, PIN_I2C_SCL) == ESP_OK) {
         ESP_ERROR_CHECK(dht20_start_task(sample_hub_get_input()));
     } else {
-        ESP_LOGE(TAG, "I2C bus/DHT20 init failed");
+        ESP_LOGE(TAG, "I2C bus/DHT20 initialization failed!");
         system_status_set(SYS_STATUS_SENSOR_ERROR);
     }
+
+    ESP_LOGI(TAG, "=== EcoNode fully operational ===");
 }

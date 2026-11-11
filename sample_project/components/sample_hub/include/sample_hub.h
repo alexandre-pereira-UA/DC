@@ -5,7 +5,7 @@
 #include "freertos/queue.h"
 #include "freertos/message_buffer.h"
 
-#define SAMPLE_HUB_MAX_SUBSCRIBERS 4
+#define SAMPLE_HUB_MAX_SUBSCRIBERS 6
 
 esp_err_t sample_hub_init(size_t buffer_capacity_samples);
 
