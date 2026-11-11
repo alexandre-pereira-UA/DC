@@ -18,8 +18,9 @@ static const char *TAG = "WIFI_MGR";
 static esp_netif_t *s_sta_netif = NULL;
 static TimerHandle_t s_reconnect_timer = NULL;
 static bool s_is_connected = false;
+static bool s_wifi_started = false;
 
-static void reconnect_timer_cb(TimerCallbackHandle_t xTimer) {
+static void reconnect_timer_cb(TimerHandle_t xTimer) {
     ESP_LOGI(TAG, "Tentativa periodica de reconexao ao AP...");
     esp_wifi_connect();
 }
@@ -78,6 +79,11 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
 }
 
 esp_err_t wifi_manager_init(void) {
+    // Proteção: não cria interfaces duplicadas se chamado mais de uma vez
+    if (s_sta_netif != NULL) {
+        return ESP_OK;
+    }
+
     esp_err_t ret = esp_netif_init();
     if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "Erro esp_netif_init: %s", esp_err_to_name(ret));
@@ -126,10 +132,15 @@ esp_err_t wifi_manager_init(void) {
 }
 
 esp_err_t wifi_manager_start(void) {
+    // Proteção: se já arrancou, evita erro ESP_ERR_WIFI_STATE
+    if (s_wifi_started) {
+        return ESP_OK;
+    }
+
     if (!config_has_valid_wifi()) {
         ESP_LOGW(TAG, "Sem credenciais Wi-Fi validas no cartao SD.");
         ESP_LOGI(TAG, "A ativar modo de Provisionamento (RF10).");
-        system_status_set(SYS_STATUS_PROVISIONING);
+        system_status_set(SYS_STATUS_PROVISIONING); // LED fica Azul!
         oplog_log(OPLOG_LEVEL_WARN, 2001, "No Wi-Fi credentials. Provisioning active");
         return ESP_OK;
     }
@@ -157,6 +168,7 @@ esp_err_t wifi_manager_start(void) {
         return ret;
     }
 
+    s_wifi_started = true;
     ESP_LOGI(TAG, "Wi-Fi Station iniciado com sucesso.");
     return ESP_OK;
 }
