@@ -106,17 +106,17 @@ void app_main(void) {
         oplog_log(OPLOG_LEVEL_INFO, 1000, "EcoNode booted successfully");
     }
 
-    // Consumidor 3: BLE (RF8)
+    // Consumidor 3: Bluetooth Low Energy ESS (RF8 - Fila com profundidade 4)
     QueueHandle_t ble_queue = sample_hub_subscribe("ble", BLE_QUEUE_LEN);
     assert(ble_queue != NULL);
     ESP_ERROR_CHECK(ble_start(ble_queue));
 
-    // Consumidor 4: Telemetria Remota MQTT/WS (RF5)
-    QueueHandle_t telemetry_queue = sample_hub_subscribe("telemetry", TELEMETRY_QUEUE_LEN);
+    // Consumidor 4: Telemetria Remota MQTT (RF5 - Fila com profundidade 16, como no diagrama!)
+    QueueHandle_t telemetry_queue = sample_hub_subscribe("telemetry", 16);
     assert(telemetry_queue != NULL);
     ESP_ERROR_CHECK(telemetry_start(telemetry_queue));
 
-    // Iniciar o Dispatcher
+    // Iniciar a tarefa Dispatcher
     ESP_ERROR_CHECK(sample_hub_start());
 
     // 10. Sensor DHT20

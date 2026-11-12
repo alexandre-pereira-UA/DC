@@ -5,9 +5,7 @@
 #include "freertos/queue.h"
 
 /**
- * @brief Inicializa o cliente MQTT com o URI lido do config.json (mqtt:// ou ws://)
- * e arranca a telemetry_task que consome dados do sample_hub.
- * 
- * @param sample_queue Fila subscrita no sample_hub para receber sensor_sample_t
+ * @brief Inicia o subsistema de telemetria remota (MQTT/WS) e a sua tarefa consumidora.
+ * @param sample_queue Fila subscrita no sample_hub (profundidade 16).
  */
 esp_err_t telemetry_start(QueueHandle_t sample_queue);

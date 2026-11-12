@@ -152,7 +152,7 @@ esp_err_t wifi_manager_start(void) {
     config_get_wifi_pass((char *)wifi_cfg.sta.password, sizeof(wifi_cfg.sta.password));
 
     // Compatibilidade WPA2 / WPA3
-    wifi_cfg.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+    wifi_cfg.sta.threshold.authmode = WIFI_AUTH_OPEN;
     wifi_cfg.sta.pmf_cfg.capable = true;
     wifi_cfg.sta.pmf_cfg.required = false;
 
