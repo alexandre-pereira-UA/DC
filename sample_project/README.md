@@ -13,10 +13,10 @@
 | **RF2** | Visualização no TFT | validado | [docs/evidences/RF2/](docs/evidences/RF1-RF2/) |
 | **RF3** | Indicação de estado por LED RGB | validado | [docs/evidences/RF3/](docs/evidences/RF3/) |
 | **RF4** | Registo no microSD e log | validado | [docs/evidences/RF4/](docs/evidences/RF4/) |
-| **RF5** | Publicação telemetria remota | não iniciado | — |
+| **RF5** | Publicação telemetria remota | não iniciado | [docs/evidences/RF5/](docs/evidences/RF5/) |
 | **RF6** | Controlo de brilho por potenciómetro | validado | [docs/evidences/RF6/](docs/evidences/RF6/) | 
 | **RF7** | Leitura de configurações em JSON | funcional | — |
-| **RF8** | GATT Server BLE (Sensing Service) | não iniciado | — |
+| **RF8** | GATT Server BLE (Sensing Service) | não iniciado | [docs/evidences/RF8/](docs/evidences/RF8/) |
 | **RF9** | GATT proprietário de configuração | não iniciado | — |
 | **RF10** | Provisionamento em campo BLE | não iniciado | — |
 | **RF11** | Estratégia de redução de consumo | não iniciado | — |
@@ -96,3 +96,36 @@ Usámos o Google AI Studio e o Claude para nos ajudar a despistar o erro de leit
 
 **Trabalho previsto para a semana seguinte.**
 Iniciar a ligação à rede Wi-Fi e a publicação dos dados de temperatura e humidade num servidor de telemetria através de MQTT ou WebSockets (RF5). Começar a configuração da comunicação Bluetooth Low Energy para visualização dos dados no telemóvel (RF8).
+
+---
+
+### Semana 3 (07/11 a 13/11)
+
+**Requisitos trabalhados:** RF5, RF8, RF3, RF2, RNF1, RNF2, RNF7
+
+**Trabalho realizado.**
+Nesta terceira semana implementámos o servidor GATT Bluetooth Low Energy usando a pilha NimBLE para expor o *Environmental Sensing Service* (`0x181A`) com leitura e notificações de temperatura e humidade (`components/ble/ble_gap.c`, `components/ble/ble_ess.c`, `components/ble/ble_task.c`). Integrámos também a ligação à rede Wi-Fi (`components/wifi_manager/wifi_manager.c`) e desenvolvemos o cliente de telemetria remota via MQTT que envia as amostras em JSON e pisca o LED a amarelo em cada transmissão (`components/telemetry/telemetry.c`). Ajustámos a tabela de partições da placa criando `partitions.csv` com 3 MB para o programa, atualizámos o `sdkconfig.defaults` e integrámos tudo no `main/app_main.c`.
+
+**Decisões tomadas.**
+Escolhemos a pilha NimBLE em vez do Bluedroid por consumir muito menos memória RAM e Flash, registado em `docs/adr/0007-ble-stack-nimble.md`. Decidimos seguir à risca o formato oficial do Bluetooth SIG para as características do serviço ESS (usando os códigos reservados `0x8000` e `0xFFFF` quando a leitura falha), registado em `docs/adr/0008-ble-ess-representation.md`. Criámos uma tabela de partições personalizada para acomodar o Wi-Fi, Bluetooth e MQTT juntos na memória Flash de 4 MB.
+
+**Dificuldades.**
+- O código compilado excedeu o tamanho da partição padrão de 1 MB / 1.5 MB ao juntar Bluetooth, Wi-Fi e MQTT: resolvido criando o ficheiro `partitions.csv` com 3 MB para a aplicação.
+- Ocorreu um reinício (*panic*) no arranque devido a chamadas repetidas à inicialização do Wi-Fi antes e depois da leitura do cartão SD: resolvido protegendo o `wifi_manager` contra chamadas duplicadas e acertando a ordem de arranque no `app_main.c`.
+- O Wi-Fi não ligava ao hotspot por restrições de WPA2 e banda de 5 GHz, e o cliente MQTT falhava ao arrancar antes de a placa ter IP: resolvido permitindo WPA2/WPA3 (`WIFI_AUTH_OPEN`), configurando o hotspot para 2.4 GHz e fazendo a tarefa de telemetria aguardar pelo Wi-Fi antes de se ligar ao servidor.
+- O pulso amarelo no LED (80 ms) era demasiado rápido para a tarefa do LED o apanhar de forma consistente: resolvido aumentando a duração do pulso para 300 ms.
+
+**Verificações efetuadas.**
+- Bluetooth testado com o telemóvel na app *nRF Connect*: o dispositivo aparece como `EcoNode-1036`, o ecrã da placa muda de `B:ADV` para `B:CONN` ao conectar e as notificações atualizam automaticamente a temperatura e humidade no telemóvel ao ritmo configurado; ao desligar o cliente, regressa a `B:ADV`.
+- Wi-Fi e MQTT testados através do hotspot do telemóvel em 2.4 GHz: o ecrã mostra `W:SRV`, o LED dá um pulso amarelo visível em cada envio e as mensagens JSON chegam em tempo real ao tópico `econode/1036/data` no cliente web *HiveMQ* e *MQTT Tiles*.
+
+**Divisão de trabalho.**
+- 112771: Desenvolvimento do módulo `wifi_manager` (gestão da ligação Wi-Fi, reconexão automática e eventos IP) e redação dos ADRs 0007 e 0008.
+- 119871: Implementação do servidor BLE NimBLE (`components/ble/`), cliente de telemetria MQTT (`components/telemetry/`), configuração da tabela de partições `partitions.csv` e testes na bancada.
+- Trabalho conjunto na integração final em `main/app_main.c`, despistagem dos erros de arranque do Wi-Fi e recolha das fotos e vídeos para as evidências.
+
+**Utilização de ferramentas de geração assistida.**
+Recorremos a IA para ajudar a estruturar os callbacks da pilha NimBLE no ESP-IDF v6.1, perceber o motivo do erro de tamanho de partição e resolver o conflito de arranque do Wi-Fi com o cartão SD. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa e no telemóvel.
+
+**Trabalho previsto para a semana seguinte.**
+Desenvolver o serviço GATT proprietário de configuração por Bluetooth (RF9) com os UUIDs do grupo, campo de versão de formato e proteção na característica da palavra-passe. Implementar o modo de provisionamento em campo (RF10) para receber as credenciais de rede pelo telemóvel e guardá-las no cartão microSD.
