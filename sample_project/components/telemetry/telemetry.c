@@ -90,7 +90,7 @@ static void publish_sample(const sensor_sample_t *sample) {
     if (msg_id >= 0) {
         // Sinaliza Transmissão no LED RGB (RF3: Amarelo!)
         system_status_set(SYS_STATUS_TX_ACTIVE);
-        vTaskDelay(pdMS_TO_TICKS(80)); // Pulso amarelo visível
+        vTaskDelay(pdMS_TO_TICKS(300)); // Pulso amarelo visível
         system_status_clear(SYS_STATUS_TX_ACTIVE);
         ESP_LOGI(TAG, "Publicado em '%s' -> Temp: %.2f | Hum: %.2f", 
                  topic, sample->temperature, sample->humidity);
