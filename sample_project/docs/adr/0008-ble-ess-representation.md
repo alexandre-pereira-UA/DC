@@ -13,5 +13,3 @@ O requisito RF8 exige a exposição de temperatura e humidade através do servi�
    * **Humidity (0x2A6F):** Inteiro de 16 bits sem sinal (`uint16_t`), resolução de 0,01 %, little-endian. Valor reservado de erro: `0xFFFF` (655,35 %).
 2. **Tratamento de Amostras Inválidas:**
    * Quando uma amostra chega sem a flag `SAMPLE_FLAG_VALID`, o módulo BLE publica imediatamente os valores reservados `0x8000` e `0xFFFF`.
-3. **Ausência de campo `format_version` no ESS:**
-   * Ao contrário do serviço proprietário (RF9) onde o guião exige explicitamente `format_version`, as características do ESS seguem estritamente a norma pública do Bluetooth SIG para garantir interoperabilidade direta com qualquer aplicação genérica (nRF Connect, LightBlue).

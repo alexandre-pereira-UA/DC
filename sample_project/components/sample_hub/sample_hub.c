@@ -25,10 +25,8 @@ static void dispatcher_task(void *arg) {
             continue;
         }
         for (size_t i = 0; i < s_sub_count; i++) {
-            // Timeout 0: a slow consumer only loses its own samples (drop newest)
             if (xQueueSend(s_subs[i].queue, &sample, 0) != pdTRUE) {
                 s_subs[i].dropped++;
-                // Log the first drop and then every 100th, to avoid flooding the audit log
                 if (s_subs[i].dropped == 1 || (s_subs[i].dropped % 100) == 0) {
                     char msg[64];
                     snprintf(msg, sizeof(msg), "Queue '%s' full, dropped: %lu",
@@ -42,7 +40,6 @@ static void dispatcher_task(void *arg) {
 }
 
 esp_err_t sample_hub_init(size_t buffer_capacity_samples) {
-    // Each message costs sizeof(sample) + sizeof(size_t) bytes inside the Message Buffer
     s_buffer = xMessageBufferCreate(buffer_capacity_samples * (sizeof(sensor_sample_t) + sizeof(size_t)));
     return s_buffer ? ESP_OK : ESP_ERR_NO_MEM;
 }

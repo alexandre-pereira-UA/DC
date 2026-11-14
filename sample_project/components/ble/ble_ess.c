@@ -9,7 +9,6 @@
 
 static const char *TAG = "BLE_ESS";
 
-// UUIDs Bluetooth SIG
 #define GATT_ESS_SVC_UUID       0x181A
 #define GATT_CHR_TEMP_UUID      0x2A6E
 #define GATT_CHR_HUM_UUID       0x2A6F
@@ -67,10 +66,10 @@ static const struct ble_gatt_svc_def s_gatt_svcs[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &s_hum_val_handle,
             },
-            { 0 } // Terminador
+            { 0 } 
         },
     },
-    { 0 } // Terminador
+    { 0 } 
 };
 
 void ble_ess_init(void) {
@@ -87,7 +86,6 @@ void ble_ess_update_values(bool valid, float temp, float hum) {
         s_cached_temp = ESS_TEMP_UNKNOWN;
         s_cached_hum = ESS_HUM_UNKNOWN;
     } else {
-        // Converte com arredondamento e saturação
         int32_t t = (int32_t)lroundf(temp * 100.0f);
         if (t < -27315) t = -27315;
         if (t > 32767)  t = 32767;

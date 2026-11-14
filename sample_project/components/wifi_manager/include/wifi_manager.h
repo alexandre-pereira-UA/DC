@@ -12,7 +12,6 @@ esp_err_t wifi_manager_init(void);
 /**
  * @brief Inicia a ligação Wi-Fi.
  * Se existirem credenciais válidas no config.json, associa-se ao AP.
- * Se não existirem credenciais, ativa o modo de provisionamento (RF10).
  * @return ESP_OK se iniciado com sucesso.
  */
 esp_err_t wifi_manager_start(void);

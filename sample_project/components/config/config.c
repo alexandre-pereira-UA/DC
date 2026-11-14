@@ -11,7 +11,7 @@ static const char *TAG = "CONFIG";
 #define DEFAULT_CONFIG_VERSION     1
 #define DEFAULT_NODE_ID            1036
 #define DEFAULT_SAMPLING_PERIOD    2
-#define DEFAULT_TELEMETRY_URI      "mqtt://broker.hivemq.com:1883"
+#define DEFAULT_TELEMETRY_URI      ""
 #define DEFAULT_TELEMETRY_TOPIC    "econode/1036/"
 #define DEFAULT_BLE_UUID_BASE      "E0C0DE00-0000-4000-8000-00000000040C"
 

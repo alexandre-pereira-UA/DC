@@ -18,7 +18,7 @@ static volatile uint32_t s_sampling_period_sec = 1;
 static TaskHandle_t s_task_handle = NULL;
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
-    uint8_t crc = 0xFF;                       /* poly 1 + x^4 + x^5 + x^8 */
+    uint8_t crc = 0xFF;                       
     for (size_t i = 0; i < len; i++) {
         crc ^= data[i];
         for (int b = 0; b < 8; b++) {
@@ -28,7 +28,6 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     return crc;
 }
 
-/* Manufacturer routine to re-initialize one register (0x1B, 0x1C or 0x1E) */
 static esp_err_t dht20_reset_register(uint8_t reg) {
     uint8_t cmd[3] = {reg, 0x00, 0x00};
     uint8_t rx[3] = {0};
@@ -53,7 +52,7 @@ static esp_err_t dht20_measure(float *temp, float *hum) {
     err = i2c_master_receive(s_dht20_handle, rx, sizeof(rx), 100);
     if (err != ESP_OK) return err;
 
-    if (rx[0] & 0x80) return ESP_ERR_NOT_FINISHED;            /* sensor still busy */
+    if (rx[0] & 0x80) return ESP_ERR_NOT_FINISHED;            
     if (dht20_crc8(rx, 6) != rx[6]) return ESP_ERR_INVALID_CRC;
 
     uint32_t s_rh = ((uint32_t)rx[1] << 12) | ((uint32_t)rx[2] << 4) | (rx[3] >> 4);
@@ -78,14 +77,14 @@ static void sensor_task(void *arg) {
 
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
-            sample.flags = SAMPLE_FLAG_VALID; // Amostra válida!
+            sample.flags = SAMPLE_FLAG_VALID; 
             if (had_error) {
                 had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_INFO, 2000, "DHT20 sensor recovered");
             }
         } else {
-            sample.flags = 0; // Medição inválida
+            sample.flags = 0; 
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
             if (!had_error) {
@@ -96,7 +95,6 @@ static void sensor_task(void *arg) {
             ESP_LOGW(TAG, "Measurement #%lu failed: %s", (unsigned long)sample.counter, esp_err_to_name(err));
         }
 
-        // Envia SEMPRE a amostra para o Message Buffer (para o Display e Storage mostrarem "ERR")
         size_t sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (sent != sizeof(sample)) {
             ESP_LOGW(TAG, "Message Buffer full, dropping sample #%lu", (unsigned long)sample.counter);
@@ -136,8 +134,8 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
     ret = i2c_master_receive(s_dht20_handle, &status, 1, 100);
     if (ret != ESP_OK) {
         ESP_LOGW(TAG, "DHT20 not detected at boot (sensor offline). Task will retry dynamically.");
-        system_status_set(SYS_STATUS_SENSOR_ERROR); // Acende o LED Vermelho logo no arranque!
-        return ESP_OK; // Devolve ESP_OK para o app_main continuar e criar a sensor_task
+        system_status_set(SYS_STATUS_SENSOR_ERROR); 
+        return ESP_OK; 
     }
 
     if ((status & 0x18) != 0x18) {
