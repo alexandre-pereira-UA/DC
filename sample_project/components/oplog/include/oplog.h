@@ -30,4 +30,4 @@ esp_err_t oplog_init(QueueHandle_t log_queue);
  */
 void oplog_log(oplog_level_t level, uint16_t code, const char *msg);
 
-#endif /
+#endif 
