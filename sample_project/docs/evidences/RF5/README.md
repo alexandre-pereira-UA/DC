@@ -1,7 +1,7 @@
 # Evidências de validação — RF5
 
 ## Evidências
-* Imagens (`MQTT.jpeg`) / (`WIFI_NO.jpeg`) / (`WIFI_SRV.jpeg`).
+* Imagens (`MQTT.jpeg`) / (`WIFI_NO.jpeg`) / (`WIFI_SRV.jpeg`) / (`recconect.txt`).
 * Vídeo curto do comportamento (`Trans_Dados.mp4`) / (`Desl_Rec.mp4`).
 
 ## Teste 1: Publicação Periódica e Visualização em Tempo Real

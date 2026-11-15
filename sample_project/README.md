@@ -120,7 +120,7 @@ Escolhemos a pilha NimBLE em vez do Bluedroid por consumir muito menos memória 
 - Wi-Fi e MQTT testados através do hotspot do telemóvel em 2.4 GHz: o ecrã mostra `W:SRV`, o LED dá um pulso amarelo visível em cada envio e as mensagens JSON chegam em tempo real ao tópico `econode/1036/data` na aplicação *MQTTX*.
 
 **Divisão de trabalho.**
-- 112771: Desenvolvimento do módulo `wifi_manager` (gestão da ligação Wi-Fi, reconexão automática e eventos IP), cliente de telemetria MQTT (`components/telemetry/`) e redação dos ADRs 0007 e 0008.
+- 112771: Desenvolvimento do módulo `wifi_manager` (gestão da ligação Wi-Fi, reconexão automática e eventos IP), cliente de telemetria MQTT (`components/telemetry/`) e redação dos ADRs 0007, 0008 e 0009.
 - 119871: Implementação do servidor BLE NimBLE (`components/ble/`), configuração da tabela de partições `partitions.csv` e testes na bancada.
 - Trabalho conjunto na integração final em `main/app_main.c`, despistagem dos erros de arranque do Wi-Fi e recolha das fotos e vídeos para as evidências.
 
