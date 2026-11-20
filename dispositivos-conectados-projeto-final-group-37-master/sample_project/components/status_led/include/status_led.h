@@ -1,19 +1,11 @@
 #pragma once
 #include "esp_err.h"
 
-typedef enum {
-    LED_STATE_NORMAL,
-    LED_STATE_ERROR,
-    LED_STATE_TRANSMISSION,
-    LED_STATE_PROVISIONING
-} led_system_state_t;
-
+/** @brief Configures the WS2812 RGB LED (RMT) and shows the normal state. */
 esp_err_t status_led_init(int gpio_num);
-void status_led_set_state(led_system_state_t state);
 
+/** @brief Boot self-test: green, yellow, blue, red (~1.6 s), then back to normal. */
 void status_led_selftest(void);
 
+/** @brief Starts the task that mirrors system_status on the LED. */
 esp_err_t status_led_start_task(void);
-
-
-esp_err_t status_led_demo_button_start(int gpio_num);

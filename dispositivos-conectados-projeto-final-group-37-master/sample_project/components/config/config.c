@@ -14,9 +14,20 @@ static const char *TAG = "CONFIG";
 #define DEFAULT_TELEMETRY_URI      ""
 #define DEFAULT_TELEMETRY_TOPIC    "econode/1036/"
 #define DEFAULT_BLE_UUID_BASE      "E0C0DE00-0000-4000-8000-00000000040C"
+#define DEFAULT_BL_MIN_PCT         6
+#define DEFAULT_BL_HYST_MV         80
+#define DEFAULT_BL_POLL_MS         200
+#define DEFAULT_BACKLIGHT_PERIOD_MS      200
+#define DEFAULT_BACKLIGHT_MIN_DUTY_PCT   5
+#define DEFAULT_BACKLIGHT_HYSTERESIS_MV  30
+#define DEFAULT_POT_FULL_SCALE_MV        3300
 
 typedef struct {
     uint8_t  config_version;
+    uint8_t  bl_min_pct;
+    uint16_t bl_hyst_mv;
+    uint16_t bl_poll_ms;
+    backlight_config_t backlight;
     uint16_t node_id;
     uint32_t sampling_period_sec;
     char     telemetry_uri[128];
@@ -29,14 +40,23 @@ typedef struct {
 static app_config_t s_cfg;
 static SemaphoreHandle_t s_cfg_mutex = NULL;
 static SemaphoreHandle_t s_spi_mutex = NULL;
-
 static void load_defaults(void) {
+    s_cfg.bl_min_pct = DEFAULT_BL_MIN_PCT;
+    s_cfg.bl_hyst_mv = DEFAULT_BL_HYST_MV;
+    s_cfg.bl_poll_ms = DEFAULT_BL_POLL_MS;
     s_cfg.config_version = DEFAULT_CONFIG_VERSION;
+    s_cfg.backlight.period_ms         = DEFAULT_BACKLIGHT_PERIOD_MS;
+    s_cfg.backlight.min_duty_pct      = DEFAULT_BACKLIGHT_MIN_DUTY_PCT;
+    s_cfg.backlight.hysteresis_mv     = DEFAULT_BACKLIGHT_HYSTERESIS_MV;
+    s_cfg.backlight.pot_full_scale_mv = DEFAULT_POT_FULL_SCALE_MV;
     s_cfg.node_id = DEFAULT_NODE_ID;
     s_cfg.sampling_period_sec = DEFAULT_SAMPLING_PERIOD;
-    strncpy(s_cfg.telemetry_uri, DEFAULT_TELEMETRY_URI, sizeof(s_cfg.telemetry_uri));
-    strncpy(s_cfg.telemetry_topic, DEFAULT_TELEMETRY_TOPIC, sizeof(s_cfg.telemetry_topic));
-    strncpy(s_cfg.ble_uuid_base, DEFAULT_BLE_UUID_BASE, sizeof(s_cfg.ble_uuid_base));
+    strncpy(s_cfg.telemetry_uri, DEFAULT_TELEMETRY_URI, sizeof(s_cfg.telemetry_uri) - 1);
+    strncpy(s_cfg.telemetry_topic, DEFAULT_TELEMETRY_TOPIC, sizeof(s_cfg.telemetry_topic) - 1);
+    strncpy(s_cfg.ble_uuid_base, DEFAULT_BLE_UUID_BASE, sizeof(s_cfg.ble_uuid_base) - 1);
+    s_cfg.telemetry_uri[sizeof(s_cfg.telemetry_uri) - 1] = '\0';
+    s_cfg.telemetry_topic[sizeof(s_cfg.telemetry_topic) - 1] = '\0';
+    s_cfg.ble_uuid_base[sizeof(s_cfg.ble_uuid_base) - 1] = '\0';
     s_cfg.wifi_ssid[0] = '\0'; 
     s_cfg.wifi_pass[0] = '\0'; 
 }
@@ -45,6 +65,13 @@ static cJSON* config_to_json(void) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
 
+    cJSON *bl = cJSON_AddObjectToObject(root, "backlight");
+    if (bl) {
+        cJSON_AddNumberToObject(bl, "period_ms", s_cfg.backlight.period_ms);
+        cJSON_AddNumberToObject(bl, "min_duty_pct", s_cfg.backlight.min_duty_pct);
+        cJSON_AddNumberToObject(bl, "hysteresis_mv", s_cfg.backlight.hysteresis_mv);
+        cJSON_AddNumberToObject(bl, "pot_full_scale_mv", s_cfg.backlight.pot_full_scale_mv);
+    };
     cJSON_AddNumberToObject(root, "config_version", s_cfg.config_version);
     cJSON_AddNumberToObject(root, "node_id", s_cfg.node_id);
     cJSON_AddNumberToObject(root, "sampling_period", s_cfg.sampling_period_sec);
@@ -159,6 +186,22 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
 
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
 
+    cJSON *bl = cJSON_GetObjectItem(root, "backlight");
+    if (bl && cJSON_IsObject(bl)) {
+        cJSON *v = cJSON_GetObjectItem(bl, "period_ms");
+        if (v && cJSON_IsNumber(v) && v->valueint >= 50 && v->valueint <= 2000)
+            s_cfg.backlight.period_ms = (uint16_t)v->valueint;
+        v = cJSON_GetObjectItem(bl, "min_duty_pct");
+        if (v && cJSON_IsNumber(v) && v->valueint >= 0 && v->valueint <= 50)
+            s_cfg.backlight.min_duty_pct = (uint8_t)v->valueint;
+        v = cJSON_GetObjectItem(bl, "hysteresis_mv");
+        if (v && cJSON_IsNumber(v) && v->valueint >= 0 && v->valueint <= 500)
+            s_cfg.backlight.hysteresis_mv = (uint16_t)v->valueint;
+        v = cJSON_GetObjectItem(bl, "pot_full_scale_mv");
+        if (v && cJSON_IsNumber(v) && v->valueint >= 500 && v->valueint <= 3300)
+            s_cfg.backlight.pot_full_scale_mv = (uint16_t)v->valueint;
+    }
+
     cJSON *ver = cJSON_GetObjectItem(root, "config_version");
     if (!ver || !cJSON_IsNumber(ver) || ver->valueint != DEFAULT_CONFIG_VERSION) {
         ESP_LOGE(TAG, "Unsupported or missing config_version!");
@@ -168,7 +211,22 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     }
     s_cfg.config_version = (uint8_t)ver->valueint;
 
-    cJSON *item = cJSON_GetObjectItem(root, "node_id");
+    cJSON *item = cJSON_GetObjectItem(root, "backlight_min_pct");
+    if (item && cJSON_IsNumber(item) && item->valueint >= 1 && item->valueint <= 50) {
+        s_cfg.bl_min_pct = (uint8_t)item->valueint;
+    }
+
+    item = cJSON_GetObjectItem(root, "backlight_hyst_mv");
+    if (item && cJSON_IsNumber(item) && item->valueint >= 10 && item->valueint <= 500) {
+        s_cfg.bl_hyst_mv = (uint16_t)item->valueint;
+    }
+
+    item = cJSON_GetObjectItem(root, "backlight_poll_ms");
+    if (item && cJSON_IsNumber(item) && item->valueint >= 50 && item->valueint <= 2000) {
+        s_cfg.bl_poll_ms = (uint16_t)item->valueint;
+    }
+
+    item = cJSON_GetObjectItem(root, "node_id");
     if (item && cJSON_IsNumber(item)) s_cfg.node_id = (uint16_t)item->valueint;
 
     item = cJSON_GetObjectItem(root, "sampling_period");
@@ -206,6 +264,33 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
 
 uint8_t config_get_version(void) {
     return s_cfg.config_version;
+}
+
+uint8_t config_get_backlight_min_pct(void) {
+    uint8_t v = DEFAULT_BL_MIN_PCT;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        v = s_cfg.bl_min_pct;
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return v;
+}
+
+uint16_t config_get_backlight_hyst_mv(void) {
+    uint16_t v = DEFAULT_BL_HYST_MV;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        v = s_cfg.bl_hyst_mv;
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return v;
+}
+
+uint16_t config_get_backlight_poll_ms(void) {
+    uint16_t v = DEFAULT_BL_POLL_MS;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        v = s_cfg.bl_poll_ms;
+        xSemaphoreGive(s_cfg_mutex);
+    }
+    return v;
 }
 
 uint16_t config_get_node_id(void) {
@@ -309,4 +394,14 @@ esp_err_t config_set_wifi(const char *ssid, const char *pass) {
         return config_save_to_sd();
     }
     return ESP_ERR_TIMEOUT;
+}
+
+void config_get_backlight(backlight_config_t *out) {
+    if (!out) return;
+    *out = (backlight_config_t){ DEFAULT_BACKLIGHT_PERIOD_MS, DEFAULT_BACKLIGHT_MIN_DUTY_PCT,
+                                 DEFAULT_BACKLIGHT_HYSTERESIS_MV, DEFAULT_POT_FULL_SCALE_MV };
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        *out = s_cfg.backlight;
+        xSemaphoreGive(s_cfg_mutex);
+    }
 }

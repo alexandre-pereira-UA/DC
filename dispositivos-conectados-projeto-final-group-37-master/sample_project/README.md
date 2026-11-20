@@ -11,7 +11,7 @@
 | :--- | :--- | :--- | :--- |
 | **RF1** | Aquisição periódica DHT20 | validado | [docs/evidences/RF1/](docs/evidences/RF1-RF2/) |
 | **RF2** | Visualização no TFT | validado | [docs/evidences/RF2/](docs/evidences/RF1-RF2/) |
-| **RF3** | Indicação de estado por LED RGB | validado | [docs/evidences/RF3/](docs/evidences/RF3/) |
+| **RF3** | Indicação de estado por LED RGB | em curso | - |
 | **RF4** | Registo no microSD e log | validado | [docs/evidences/RF4/](docs/evidences/RF4/) |
 | **RF5** | Publicação telemetria remota | funcional | — |
 | **RF6** | Controlo de brilho por potenciómetro | não iniciado | — | 
@@ -20,13 +20,24 @@
 | **RF9** | GATT proprietário de configuração | não iniciado | — |
 | **RF10** | Provisionamento em campo BLE | não iniciado | — |
 | **RF11** | Estratégia de redução de consumo | não iniciado | — |
-| **RNF1** | Distribuição por tarefas sem bloqueio | funcional | — |
+| **RF12** | Suporte de telemetria CoAP | não iniciado | — |
+| **RF13** | Protocolo de telemetria exclusivamente pelo URI | não iniciado | — |
+| **RF14** | CON/ACK e expor um recurso observável  | não iniciado | — |
+| **RF15** | Estabelecer a sessão com DTLS usando PSK | não iniciado | — |
+| **RF16** | Comparação fundamentada, com medições próprias | não iniciado | — |
+| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | não iniciado | — |
+| **RF18** | Indicar nº de leituras adquiridas e não confirmadas | não iniciado | — |
+
+| **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
 | **RNF2** | Tolerância a falhas na rede | funcional | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
-| **RNF4** | Interface simples e intuitiva | funcional | — |
-| **RNF5** | Alteração parâmetros sem recompilar | funcional | — |
-| **RNF6** | Práticas de segurança robustas | em curso | — |
-| **RNF7** | Interfaces públicas e independência | funcional | — |
+| **RNF4** | Interface simples e intuitiva | não iniciado | — |
+| **RNF5** | Alteração parâmetros sem recompilar | em curso | — |
+| **RNF6** | Práticas de segurança robustas | não iniciado | — |
+| **RNF7** | Interfaces públicas e independência | em curso | — |
+| **RNF8** | Orçamento Energético | não funcional | — |
+
+
 
 ---
 

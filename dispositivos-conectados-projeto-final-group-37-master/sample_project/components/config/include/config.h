@@ -10,7 +10,19 @@
 
 esp_err_t config_init(SemaphoreHandle_t spi_mutex);
 
+typedef struct {
+    uint16_t period_ms;          /* pot sampling period */
+    uint8_t  min_duty_pct;       /* lowest brightness, screen never fully dark */
+    uint16_t hysteresis_mv;      /* minimum knob change that updates the PWM */
+    uint16_t pot_full_scale_mv;  /* wiper voltage at the end stop */
+} backlight_config_t;
+
+void config_get_backlight(backlight_config_t *out);
+
 uint8_t   config_get_version(void);
+uint8_t  config_get_backlight_min_pct(void);
+uint16_t config_get_backlight_hyst_mv(void);
+uint16_t config_get_backlight_poll_ms(void);
 uint16_t  config_get_node_id(void);
 uint32_t  config_get_sampling_period(void);
 esp_err_t config_get_telemetry_uri(char *dest, size_t max_len);

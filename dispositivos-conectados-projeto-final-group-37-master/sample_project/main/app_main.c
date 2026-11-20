@@ -18,6 +18,7 @@
 #include "ble.h"
 #include "wifi_manager.h"
 #include "telemetry.h"
+#include "backlight.h"
 
 static const char *TAG = "MAIN_APP";
 
@@ -46,6 +47,12 @@ void app_main(void) {
     ESP_ERROR_CHECK(status_led_init(PIN_STATUS_LED));
     status_led_selftest();
     ESP_ERROR_CHECK(status_led_start_task());
+
+    if (backlight_init(PIN_POTENTIOMETER, PIN_TFT_LIT) == ESP_OK) {
+        ESP_ERROR_CHECK(backlight_start_task());
+    } else {
+        ESP_LOGE(TAG, "Backlight init failed: screen stays at default brightness");
+    }
 
     SemaphoreHandle_t spi_mutex = xSemaphoreCreateMutex();
     assert(spi_mutex != NULL);

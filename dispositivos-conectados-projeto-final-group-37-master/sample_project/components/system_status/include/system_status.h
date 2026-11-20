@@ -1,6 +1,8 @@
 #pragma once
 #include <stdint.h>
 #include "esp_err.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #define SYS_STATUS_WIFI_UP        (1u << 0)
 #define SYS_STATUS_SERVER_UP      (1u << 1)
@@ -13,9 +15,24 @@
 #define SYS_STATUS_SD_FULL        (1u << 8)
 #define SYS_STATUS_CONFIG_ERROR   (1u << 9)
 
-#define SYS_STATUS_ANY_ERROR (SYS_STATUS_SENSOR_ERROR | SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL | SYS_STATUS_CONFIG_ERROR)
+#define SYS_STATUS_ANY_ERROR (SYS_STATUS_SENSOR_ERROR | SYS_STATUS_SD_ERROR | \
+                              SYS_STATUS_SD_FULL | SYS_STATUS_CONFIG_ERROR)
+
+#define SYS_STATUS_MAX_LISTENERS  4
 
 esp_err_t system_status_init(void);
 void      system_status_set(uint32_t bits);
 void      system_status_clear(uint32_t bits);
 uint32_t  system_status_get(void);
+
+/**
+ * @brief Registers a task to be woken (task notification, signal only) whenever
+ *        any bit actually changes. The task then reads the state with system_status_get().
+ */
+esp_err_t system_status_add_listener(TaskHandle_t task);
+
+/**
+ * @brief Returns which of the bits in mask were set at least once since the last
+ *        call, and clears that record. Lets a reader see short pulses it missed.
+ */
+uint32_t  system_status_take_latched(uint32_t mask);

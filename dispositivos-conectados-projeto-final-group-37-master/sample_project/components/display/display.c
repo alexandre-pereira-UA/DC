@@ -5,8 +5,6 @@
 #include "system_status.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
-#include "driver/ledc.h"
-#include "esp_adc/adc_oneshot.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -17,20 +15,13 @@
 
 
 static const char *TAG = "DISPLAY";
-#define PIN_POT_ADC     ADC_CHANNEL_0
 #define LCD_WIDTH       160
 #define LCD_HEIGHT      80
 
 #define COL_OFFSET      1
 #define ROW_OFFSET      26
 
-#define LEDC_TIMER              LEDC_TIMER_0
-#define LEDC_MODE               LEDC_LOW_SPEED_MODE
-#define LEDC_CHANNEL            LEDC_CHANNEL_0
-#define LEDC_DUTY_RES           LEDC_TIMER_10_BIT
-
 static spi_device_handle_t s_spi_dev = NULL;
-static adc_oneshot_unit_handle_t s_adc_handle = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
 static SemaphoreHandle_t s_spi_mutex = NULL;
 
@@ -148,20 +139,6 @@ static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t s
     }
 }
 
-static void backlight_pot_task(void *pvParameters) {
-    int adc_raw = 0;
-    while (1) {
-        if (s_adc_handle) {
-            if (adc_oneshot_read(s_adc_handle, PIN_POT_ADC, &adc_raw) == ESP_OK) {
-                uint32_t duty = (adc_raw * 1023) / 4095;
-                if (duty < 60) duty = 60;
-                ledc_set_duty(LEDC_MODE, LEDC_CHANNEL, duty);
-                ledc_update_duty(LEDC_MODE, LEDC_CHANNEL);
-            }
-        }
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-}
 
 esp_err_t display_init(void) {
     gpio_config_t io_conf = {
@@ -198,40 +175,6 @@ esp_err_t display_init(void) {
 
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
     lcd_flush();
-
-    ledc_timer_config_t ledc_timer = {
-        .speed_mode = LEDC_MODE,
-        .timer_num = LEDC_TIMER,
-        .duty_resolution = LEDC_DUTY_RES,
-        .freq_hz = 5000,
-        .clk_cfg = LEDC_AUTO_CLK
-    };
-    ledc_timer_config(&ledc_timer);
-
-    ledc_channel_config_t ledc_channel = {
-        .speed_mode = LEDC_MODE,
-        .channel = LEDC_CHANNEL,
-        .timer_sel = LEDC_TIMER,
-        .intr_type = LEDC_INTR_DISABLE,
-        .gpio_num = PIN_LIT,
-        .duty = 0, 
-        .hpoint = 0
-    };
-    ledc_channel_config(&ledc_channel);
-
-    adc_oneshot_unit_init_cfg_t init_config1 = {
-        .unit_id = ADC_UNIT_1,
-        .ulp_mode = ADC_ULP_MODE_DISABLE,
-    };
-    adc_oneshot_new_unit(&init_config1, &s_adc_handle);
-
-    adc_oneshot_chan_cfg_t chan_config = {
-        .bitwidth = ADC_BITWIDTH_12,
-        .atten = ADC_ATTEN_DB_12,
-    };
-    adc_oneshot_config_channel(s_adc_handle, PIN_POT_ADC, &chan_config);
-
-    xTaskCreate(backlight_pot_task, "pot_task", 2048, NULL, 4, NULL);
 
     ESP_LOGI(TAG, "Display subsystem ready.");
     return ESP_OK;

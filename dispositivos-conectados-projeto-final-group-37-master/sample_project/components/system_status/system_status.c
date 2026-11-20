@@ -1,8 +1,11 @@
 #include "system_status.h"
-#include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 
 static EventGroupHandle_t s_group = NULL;
+static TaskHandle_t s_listeners[SYS_STATUS_MAX_LISTENERS];
+static size_t s_listener_count = 0;
+static uint32_t s_latched_bits = 0;
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 esp_err_t system_status_init(void) {
     if (s_group == NULL) {
@@ -11,6 +14,55 @@ esp_err_t system_status_init(void) {
     return (s_group != NULL) ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
-void system_status_set(uint32_t bits)   { if (s_group) xEventGroupSetBits(s_group, bits); }
-void system_status_clear(uint32_t bits) { if (s_group) xEventGroupClearBits(s_group, bits); }
-uint32_t system_status_get(void)        { return s_group ? (uint32_t)xEventGroupGetBits(s_group) : 0; }
+static void notify_listeners(void) {
+    for (size_t i = 0; i < s_listener_count; i++) {
+        xTaskNotifyGive(s_listeners[i]);   /* signal only: readers fetch the bits themselves */
+    }
+}
+
+void system_status_set(uint32_t bits) {
+    if (s_group == NULL) return;
+    uint32_t before = (uint32_t)xEventGroupGetBits(s_group);
+    xEventGroupSetBits(s_group, bits);
+
+    taskENTER_CRITICAL(&s_lock);
+    s_latched_bits |= bits;
+    taskEXIT_CRITICAL(&s_lock);
+
+    if ((before & bits) != bits) {          /* at least one bit really changed */
+        notify_listeners();
+    }
+}
+
+void system_status_clear(uint32_t bits) {
+    if (s_group == NULL) return;
+    uint32_t before = (uint32_t)xEventGroupGetBits(s_group);
+    xEventGroupClearBits(s_group, bits);
+    if ((before & bits) != 0) {
+        notify_listeners();
+    }
+}
+
+uint32_t system_status_get(void) {
+    return s_group ? (uint32_t)xEventGroupGetBits(s_group) : 0;
+}
+
+esp_err_t system_status_add_listener(TaskHandle_t task) {
+    if (task == NULL) return ESP_ERR_INVALID_ARG;
+    esp_err_t result = ESP_ERR_NO_MEM;
+    taskENTER_CRITICAL(&s_lock);
+    if (s_listener_count < SYS_STATUS_MAX_LISTENERS) {
+        s_listeners[s_listener_count++] = task;
+        result = ESP_OK;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    return result;
+}
+
+uint32_t system_status_take_latched(uint32_t mask) {
+    taskENTER_CRITICAL(&s_lock);
+    uint32_t seen = s_latched_bits & mask;
+    s_latched_bits &= ~mask;
+    taskEXIT_CRITICAL(&s_lock);
+    return seen;
+}
