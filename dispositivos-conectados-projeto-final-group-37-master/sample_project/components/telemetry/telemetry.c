@@ -16,7 +16,7 @@
 
 static const char *TAG = "TELEMETRY";
 
-#define STORE_FORWARD_CAPACITY  30
+#define STORE_FORWARD_CAPACITY  30   /* RAM backlog: replaced by the SD queue in RF17 */
 
 static esp_mqtt_client_handle_t s_mqtt_client = NULL;
 static sensor_sample_t s_ring[STORE_FORWARD_CAPACITY];
@@ -32,21 +32,36 @@ static void ring_push(const sensor_sample_t *s) {
         s_head = (s_head + 1) % STORE_FORWARD_CAPACITY;
         s_count--;
         if (++s_dropped == 1 || (s_dropped % 100) == 0) {
-            oplog_log(OPLOG_LEVEL_WARN, 3002, "Telemetry backlog full, oldest dropped");
+            /* CHANGED: 3002 -> named code */
+            oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_BACKLOG_FULL, "Telemetry backlog full, oldest dropped");
         }
     }
     s_ring[(s_head + s_count) % STORE_FORWARD_CAPACITY] = *s;
     s_count++;
 }
 
-static char* build_telemetry_payload(const sensor_sample_t *sample) {
+static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
 
+    /* Now 2: tells the server the message layout changed */
     cJSON_AddNumberToObject(root, "format_version", sample->format_version);
     cJSON_AddNumberToObject(root, "node_id", config_get_node_id());
-    cJSON_AddNumberToObject(root, "timestamp_ms", (double)sample->timestamp_ms);
-    cJSON_AddNumberToObject(root, "counter", sample->counter);
+
+    /* CHANGED: "counter" -> "seq". Monotonic across reboots: the server uses it to spot
+     * duplicates and gaps once records are re-sent from the SD queue (RF17). */
+    cJSON_AddNumberToObject(root, "seq", sample->seq);
+
+    /* CHANGED: "timestamp_ms" -> "uptime_ms" (same meaning: ms since boot) */
+    cJSON_AddNumberToObject(root, "uptime_ms", (double)sample->uptime_ms);
+
+    /* NEW: UTC only when the clock was synchronised by SNTP (RF4').
+     * Omitted otherwise, so a 0 is never mistaken for 1970-01-01.
+     * cJSON stores numbers as double: ms since 1970 (~1.8e12) is far below 2^53,
+     * so the value is exact and is printed as an integer. */
+    if (sample->flags & SAMPLE_FLAG_TIME_VALID) {
+        cJSON_AddNumberToObject(root, "utc_ms", (double)sample->utc_ms);
+    }
 
     if (sample->flags & SAMPLE_FLAG_VALID) {
         cJSON_AddNumberToObject(root, "temp_c", round(sample->temperature * 100.0) / 100.0);
@@ -57,7 +72,7 @@ static char* build_telemetry_payload(const sensor_sample_t *sample) {
 
     char *json_str = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    return json_str;
+    return json_str;                      /* caller frees it */
 }
 
 static bool publish_sample(const sensor_sample_t *sample) {
@@ -68,7 +83,7 @@ static bool publish_sample(const sensor_sample_t *sample) {
     char *payload = build_telemetry_payload(sample);
     if (!payload) return false;
 
-    system_status_set(SYS_STATUS_TX_ACTIVE); 
+    system_status_set(SYS_STATUS_TX_ACTIVE);
     int msg_id = esp_mqtt_client_publish(s_mqtt_client, topic, payload, 0, 1, 0);
     free(payload);
 
@@ -76,22 +91,21 @@ static bool publish_sample(const sensor_sample_t *sample) {
         system_status_clear(SYS_STATUS_TX_ACTIVE);
         return false;
     }
-
-    ESP_LOGI(TAG, "Published #%lu to '%s'", (unsigned long)sample->counter, topic);
+    /* CHANGED: sample->counter -> sample->seq */
+    ESP_LOGI(TAG, "Published seq %lu to '%s'", (unsigned long)sample->seq, topic);
     return true;
 }
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data) {
-    (void)handler_args;
-    (void)base;
-    (void)event_data;
+    (void)handler_args; (void)base; (void)event_data;
 
     switch ((esp_mqtt_event_id_t)event_id) {
         case MQTT_EVENT_CONNECTED:
             s_broker_connected = true;
             system_status_set(SYS_STATUS_SERVER_UP);
             ESP_LOGI(TAG, "Connected to telemetry broker");
-            oplog_log(OPLOG_LEVEL_INFO, 3000, "Telemetry server connected");
+            /* CHANGED: 3000 -> named code */
+            oplog_log(OPLOG_LEVEL_INFO, OPLOG_TELEMETRY_CONNECTED, "Telemetry server connected");
             break;
 
         case MQTT_EVENT_PUBLISHED:
@@ -102,7 +116,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             s_broker_connected = false;
             system_status_clear(SYS_STATUS_SERVER_UP | SYS_STATUS_TX_ACTIVE);
             ESP_LOGW(TAG, "Disconnected from telemetry broker");
-            oplog_log(OPLOG_LEVEL_WARN, 3001, "Telemetry server disconnected");
+            /* CHANGED: 3001 -> named code */
+            oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_DISCONNECTED, "Telemetry server disconnected");
             break;
 
         case MQTT_EVENT_ERROR:
@@ -118,20 +133,18 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 static void telemetry_task(void *arg) {
     (void)arg;
     sensor_sample_t sample;
-
     for (;;) {
+        /* Still waits with a 500 ms timeout: rewritten for RF5'/RF17 (notification from storage) */
         if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(500)) == pdTRUE) {
-            ring_push(&sample); 
+            ring_push(&sample);
         }
-
         if (!s_mqtt_started && (system_status_get() & SYS_STATUS_WIFI_UP)) {
             esp_mqtt_client_start(s_mqtt_client);
             s_mqtt_started = true;
         }
-
         while (s_broker_connected && s_count > 0) {
             if (!publish_sample(&s_ring[s_head])) {
-                break; 
+                break;
             }
             s_head = (s_head + 1) % STORE_FORWARD_CAPACITY;
             s_count--;
@@ -155,16 +168,14 @@ esp_err_t telemetry_start(QueueHandle_t sample_queue) {
     }
 
     esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.uri = uri,
+        .broker.address.uri = uri,           /* the client copies the string */
         .network.reconnect_timeout_ms = 5000,
     };
-
     s_mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
     if (!s_mqtt_client) {
         ESP_LOGE(TAG, "Failed to init MQTT client");
         return ESP_FAIL;
     }
-
     esp_mqtt_client_register_event(s_mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
     return (xTaskCreate(telemetry_task, "telemetry_task", 4096, NULL, 4, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }
