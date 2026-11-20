@@ -21,6 +21,7 @@ static const char *TAG = "CONFIG";
 #define DEFAULT_BACKLIGHT_MIN_DUTY_PCT   5
 #define DEFAULT_BACKLIGHT_HYSTERESIS_MV  30
 #define DEFAULT_POT_FULL_SCALE_MV        3300
+#define DEFAULT_NTP_SERVER         "pool.ntp.org"
 
 typedef struct {
     uint8_t  config_version;
@@ -35,6 +36,7 @@ typedef struct {
     char     ble_uuid_base[40];
     char     wifi_ssid[33];
     char     wifi_pass[65];
+    char     ntp_server[64];
 } app_config_t;
 
 
@@ -59,6 +61,8 @@ static void load_defaults(void) {
     s_cfg.telemetry_uri[sizeof(s_cfg.telemetry_uri) - 1] = '\0';
     s_cfg.telemetry_topic[sizeof(s_cfg.telemetry_topic) - 1] = '\0';
     s_cfg.ble_uuid_base[sizeof(s_cfg.ble_uuid_base) - 1] = '\0';
+    strncpy(s_cfg.ntp_server, DEFAULT_NTP_SERVER, sizeof(s_cfg.ntp_server) - 1);
+    s_cfg.ntp_server[sizeof(s_cfg.ntp_server) - 1] = '\0';
     s_cfg.wifi_ssid[0] = '\0'; 
     s_cfg.wifi_pass[0] = '\0'; 
 }
@@ -89,6 +93,7 @@ static cJSON* config_to_json(void) {
     cJSON_AddStringToObject(root, "ble_uuid_base", s_cfg.ble_uuid_base);
     cJSON_AddStringToObject(root, "wifi_ssid", s_cfg.wifi_ssid);
     cJSON_AddStringToObject(root, "wifi_pass", s_cfg.wifi_pass);
+    cJSON_AddStringToObject(root, "ntp_server", s_cfg.ntp_server);
 
     return root;
 }
@@ -263,6 +268,12 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     item = cJSON_GetObjectItem(root, "wifi_pass");
     if (item && cJSON_IsString(item)) strncpy(s_cfg.wifi_pass, item->valuestring, sizeof(s_cfg.wifi_pass) - 1);
 
+    item = cJSON_GetObjectItem(root, "ntp_server");
+    if (item && cJSON_IsString(item) && strlen(item->valuestring) > 0) {
+        strncpy(s_cfg.ntp_server, item->valuestring, sizeof(s_cfg.ntp_server) - 1);
+        s_cfg.ntp_server[sizeof(s_cfg.ntp_server) - 1] = '\0';
+    }
+
     xSemaphoreGive(s_cfg_mutex);
     cJSON_Delete(root);
 
@@ -368,6 +379,17 @@ esp_err_t config_get_wifi_pass(char *dest, size_t max_len) {
     if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
     if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         strncpy(dest, s_cfg.wifi_pass, max_len - 1);
+        dest[max_len - 1] = '\0';
+        xSemaphoreGive(s_cfg_mutex);
+        return ESP_OK;
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t config_get_ntp_server(char *dest, size_t max_len) {
+    if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        strncpy(dest, s_cfg.ntp_server, max_len - 1);
         dest[max_len - 1] = '\0';
         xSemaphoreGive(s_cfg_mutex);
         return ESP_OK;

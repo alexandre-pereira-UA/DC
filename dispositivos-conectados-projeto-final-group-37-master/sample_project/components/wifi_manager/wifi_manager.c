@@ -46,7 +46,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
                 ESP_LOGW(TAG, "Wi-Fi disconnected/failed. Retrying in %d ms",
                          WIFI_RECONNECT_INTERVAL_MS);
 
-                oplog_log(OPLOG_LEVEL_WARN, 2002, "Wi-Fi disconnected. Reconnecting...");
+                oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_DISCONNECTED, "Wi-Fi disconnected. Reconnecting...");
 
                 if (s_reconnect_timer) {
                     xTimerStart(s_reconnect_timer, 0);
@@ -72,7 +72,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
                      IP2STR(&event->ip_info.netmask),
                      IP2STR(&event->ip_info.gw));
 
-            oplog_log(OPLOG_LEVEL_INFO, 2000, "Wi-Fi connected and IPv4 acquired");
+            oplog_log(OPLOG_LEVEL_INFO, OPLOG_WIFI_CONNECTED, "Wi-Fi connected and IPv4 acquired");
         }
     }
 }
@@ -138,7 +138,7 @@ esp_err_t wifi_manager_start(void) {
         ESP_LOGW(TAG, "No valid Wi-Fi credentials on SD card.");
         ESP_LOGI(TAG, "Activating Provisioning mode (RF10).");
         system_status_set(SYS_STATUS_PROVISIONING);
-        oplog_log(OPLOG_LEVEL_WARN, 2001, "No Wi-Fi credentials. Provisioning active");
+        oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_NO_CREDENTIALS, "No Wi-Fi credentials. Provisioning active");
         return ESP_OK;
     }
 

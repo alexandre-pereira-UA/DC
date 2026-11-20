@@ -34,6 +34,7 @@ esp_err_t config_get_telemetry_topic(char *dest, size_t max_len);
 esp_err_t config_get_ble_uuid_base(char *dest, size_t max_len);
 esp_err_t config_get_wifi_ssid(char *dest, size_t max_len);
 esp_err_t config_get_wifi_pass(char *dest, size_t max_len);
+esp_err_t config_get_ntp_server(char *dest, size_t max_len);
 bool      config_has_valid_wifi(void);
 
 esp_err_t config_set_sampling_period(uint32_t period_sec);

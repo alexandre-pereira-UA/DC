@@ -1,4 +1,4 @@
-idf_component_register(SRCS "storage.c"
+idf_component_register(SRCS "storage.c" "storage_queue.c"
                        INCLUDE_DIRS "include"
-                       REQUIRES freertos
-                       PRIV_REQUIRES fatfs sdmmc esp_driver_sdspi esp_driver_spi esp_timer sample_data oplog system_status)
+                       REQUIRES freertos sample_data
+                       PRIV_REQUIRES fatfs sdmmc esp_driver_sdspi esp_driver_spi esp_rom oplog system_status)

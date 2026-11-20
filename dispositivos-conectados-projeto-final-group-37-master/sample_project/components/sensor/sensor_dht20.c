@@ -8,6 +8,9 @@
 #include "system_status.h"
 #include "oplog.h"
 #include "config.h"
+#include "seq_counter.h"
+#include "timesync.h"
+#include <stdio.h>
 
 static const char *TAG = "DHT20";
 
@@ -110,9 +113,8 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
 }
 
 static void sensor_task(void *arg) {
-    (void)arg;
-    vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
-
+    vTaskDelay(pdMS_TO_TICKS(120));
+    TickType_t last_wake_time = xTaskGetTickCount();
     uint32_t attempt = 0;
     bool had_error = false;
     TickType_t last_sample = xTaskGetTickCount();
@@ -124,39 +126,35 @@ static void sensor_task(void *arg) {
 
         sensor_sample_t sample = {
             .format_version = SENSOR_DATA_FORMAT_VERSION,
-            .timestamp_ms = esp_timer_get_time() / 1000,
-            .counter = attempt++,
+            .uptime_ms = esp_timer_get_time() / 1000,
+            .utc_ms = 0,
+            .seq = seq_counter_next(),
         };
-
-        if (had_error) {
-            dht20_check_and_init();                    /* sensor may have been reconnected */
-        }
 
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
-            sample.flags = SAMPLE_FLAG_VALID;
-            ESP_LOGI(TAG, "Sample #%lu: Temp=%.2f C | Hum=%.2f %%",(unsigned long)sample.counter, sample.temperature, sample.humidity);
+            sample.flags = SAMPLE_FLAG_VALID; 
             if (had_error) {
                 had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
-                oplog_log(OPLOG_LEVEL_INFO, 2000, "DHT20 sensor recovered");
+                oplog_log(OPLOG_LEVEL_INFO, OPLOG_SENSOR_RECOVERED, "DHT20 sensor recovered");
             }
         } else {
-            sample.flags = 0;
+            sample.flags = 0; 
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
             if (!had_error) {
                 had_error = true;
                 system_status_set(SYS_STATUS_SENSOR_ERROR);
-                oplog_log(OPLOG_LEVEL_ERROR, 2001, "DHT20 read failed - sensor offline");
+                oplog_log(OPLOG_LEVEL_ERROR, OPLOG_SENSOR_FAILED, "DHT20 read failed - sensor offline");
             }
-            ESP_LOGW(TAG, "Measurement #%lu failed: %s", (unsigned long)sample.counter, esp_err_to_name(err));
+            ESP_LOGW(TAG, "Measurement #%lu failed: %s", (unsigned long)sample.seq, esp_err_to_name(err));
         }
 
         /* Never blocks (RNF1): if the buffer is full the new sample is dropped (ADR 0001) */
         size_t sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (sent != sizeof(sample)) {
-            ESP_LOGW(TAG, "Message Buffer full, dropping sample #%lu", (unsigned long)sample.counter);
+            ESP_LOGW(TAG, "Message Buffer full, dropping sample #%lu", (unsigned long)sample.seq);
         }
 
         next_sample = last_sample + sampling_period_ticks();
@@ -200,8 +198,5 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
 esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
     if (msg_buffer == NULL) return ESP_ERR_INVALID_ARG;
     s_msg_buffer = msg_buffer;
-    if (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) != pdPASS) {
-        return ESP_FAIL;
-    }
-    return esp_event_handler_register(CONFIG_EVENT, CONFIG_EVENT_CHANGED, on_config_changed, NULL);
-}       
+    return (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) == pdPASS) ? ESP_OK : ESP_FAIL;
+}

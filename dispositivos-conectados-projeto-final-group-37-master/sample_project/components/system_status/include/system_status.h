@@ -16,6 +16,7 @@
 #define SYS_STATUS_SD_ERROR       (1u << 7)
 #define SYS_STATUS_SD_FULL        (1u << 8)
 #define SYS_STATUS_CONFIG_ERROR   (1u << 9)
+#define SYS_STATUS_TIME_SYNCED    (1u << 10)
 
 #define SYS_STATUS_ANY_ERROR (SYS_STATUS_SENSOR_ERROR | SYS_STATUS_SD_ERROR | \
                               SYS_STATUS_SD_FULL | SYS_STATUS_CONFIG_ERROR)
