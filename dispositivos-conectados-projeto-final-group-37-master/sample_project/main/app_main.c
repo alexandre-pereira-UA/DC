@@ -21,8 +21,6 @@
 #include "wifi_manager.h"
 #include "timesync.h"
 #include "telemetry.h"
-#include "backlight.h"
-#include "esp_event.h"
 
 static const char *TAG = "MAIN_APP";
 
@@ -43,8 +41,7 @@ void app_main(void) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
     }
-
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    esp_log_level_set("STORAGE", ESP_LOG_DEBUG);
     ESP_ERROR_CHECK(ret);
 
     /* 2. NEW: default event loop, before any module posts or subscribes events

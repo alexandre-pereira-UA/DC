@@ -113,9 +113,9 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
 }
 
 static void sensor_task(void *arg) {
-    vTaskDelay(pdMS_TO_TICKS(120));
-    TickType_t last_wake_time = xTaskGetTickCount();
-    uint32_t attempt = 0;
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
+
     bool had_error = false;
     TickType_t last_sample = xTaskGetTickCount();
     TickType_t next_sample = last_sample;             /* first sample right away */
@@ -128,19 +128,30 @@ static void sensor_task(void *arg) {
             .format_version = SENSOR_DATA_FORMAT_VERSION,
             .uptime_ms = esp_timer_get_time() / 1000,
             .utc_ms = 0,
-            .seq = seq_counter_next(),
+            .seq = seq_counter_next(),                 /* monotonic across reboots (RF4') */
+            .flags = 0,
         };
+
+        /* UTC only once SNTP has synchronised the clock (RF4') */
+        if (timesync_get_utc_ms(&sample.utc_ms)) {
+            sample.flags |= SAMPLE_FLAG_TIME_VALID;
+        }
+
+        /* The sensor may have been reconnected (or was missing at boot): re-check it (RF1) */
+        if (had_error) {
+            dht20_check_and_init();
+        }
 
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
-            sample.flags = SAMPLE_FLAG_VALID; 
+            sample.flags |= SAMPLE_FLAG_VALID;         /* |= keeps TIME_VALID */
             if (had_error) {
                 had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_INFO, OPLOG_SENSOR_RECOVERED, "DHT20 sensor recovered");
             }
         } else {
-            sample.flags = 0; 
+            /* flags not touched: VALID stays 0, TIME_VALID is kept */
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
             if (!had_error) {
@@ -148,13 +159,24 @@ static void sensor_task(void *arg) {
                 system_status_set(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_ERROR, OPLOG_SENSOR_FAILED, "DHT20 read failed - sensor offline");
             }
-            ESP_LOGW(TAG, "Measurement #%lu failed: %s", (unsigned long)sample.seq, esp_err_to_name(err));
+            ESP_LOGW(TAG, "Measurement seq %lu failed: %s", (unsigned long)sample.seq, esp_err_to_name(err));
+        }
+
+        if (sample.flags & SAMPLE_FLAG_VALID) {
+            ESP_LOGI(TAG, "seq=%lu uptime=%lld ms utc=%lld ms flags=0x%02X | T=%.2f C  H=%.2f %%",
+                     (unsigned long)sample.seq, (long long)sample.uptime_ms,
+                     (long long)sample.utc_ms, sample.flags,
+                     sample.temperature, sample.humidity);
+        } else {
+            ESP_LOGW(TAG, "seq=%lu uptime=%lld ms utc=%lld ms flags=0x%02X | T=ERR  H=ERR",
+                     (unsigned long)sample.seq, (long long)sample.uptime_ms,
+                     (long long)sample.utc_ms, sample.flags);
         }
 
         /* Never blocks (RNF1): if the buffer is full the new sample is dropped (ADR 0001) */
         size_t sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (sent != sizeof(sample)) {
-            ESP_LOGW(TAG, "Message Buffer full, dropping sample #%lu", (unsigned long)sample.seq);
+            ESP_LOGW(TAG, "Message Buffer full, dropping seq %lu", (unsigned long)sample.seq);
         }
 
         next_sample = last_sample + sampling_period_ticks();
@@ -198,5 +220,21 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
 esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
     if (msg_buffer == NULL) return ESP_ERR_INVALID_ARG;
     s_msg_buffer = msg_buffer;
-    return (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) == pdPASS) ? ESP_OK : ESP_FAIL;
+
+    /* Resume the sequence number from NVS before the first sample (RF4') */
+    uint32_t first_seq = 0;
+    esp_err_t err = seq_counter_init(&first_seq);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "seq_counter_init failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    char msg[64];
+    snprintf(msg, sizeof(msg), "Boot: seq resumes at %lu", (unsigned long)first_seq);
+    oplog_log(OPLOG_LEVEL_INFO, OPLOG_SEQ_RESUMED, msg);
+
+    if (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) != pdPASS) {
+        return ESP_FAIL;
+    }
+    /* A configuration change wakes the task so a new period applies at once (RF1, ADR 0011) */
+    return esp_event_handler_register(CONFIG_EVENT, CONFIG_EVENT_CHANGED, on_config_changed, NULL);
 }
