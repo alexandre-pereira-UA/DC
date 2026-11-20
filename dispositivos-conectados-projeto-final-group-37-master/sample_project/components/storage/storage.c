@@ -10,12 +10,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
+#include <stdlib.h>
 
 static const char *TAG = "STORAGE";
 
 #define MIN_FREE_SPACE_MB          5
 #define AUDIT_LOG_FORMAT_VERSION   1
-#define SD_PROBE_PERIOD_MS         1000   
 #define SD_RETRY_PERIOD_MS         3000   
 
 #define CSV_HEADER    "format_version,timestamp_ms,counter,temp_c,hum_pct\n"
@@ -27,6 +27,19 @@ static bool s_card_ok = false;
 static SemaphoreHandle_t s_spi_mutex = NULL;
 static QueueHandle_t s_sample_queue = NULL;
 static QueueHandle_t s_log_queue = NULL;
+static QueueSetHandle_t s_input_set = NULL;
+static uint32_t s_free_mb = 1000;
+static uint32_t s_lost_samples = 0;
+static uint32_t s_lost_log_entries = 0;
+static uint32_t s_sample_write_count = 0;
+static bool s_sd_full = false;
+static char s_line[160];
+
+static esp_err_t mount_card(void);
+static void unmount_card(void);
+static bool append_line(const char *path, const char *line);
+static bool prepare_files(void);
+static void on_write_result(bool ok);
 
 esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     uint64_t total_bytes = 0;
@@ -41,6 +54,109 @@ esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     return ESP_OK;
 }
 
+static void refresh_free_space(void) {
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+        storage_get_free_space_mb(NULL, &s_free_mb);
+        xSemaphoreGive(s_spi_mutex);
+    }
+}
+
+static void try_remount(void) {
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;
+    unmount_card();
+    esp_err_t err = mount_card();
+    bool ok = (err == ESP_OK) && prepare_files();
+    if (err == ESP_OK && !ok) unmount_card();
+    xSemaphoreGive(s_spi_mutex);
+
+    if (!ok) {
+        ESP_LOGW(TAG, "Remount attempt failed: %s", esp_err_to_name(err));
+        return;
+    }
+    s_card_ok = true;
+    system_status_clear(SYS_STATUS_SD_ERROR);
+    refresh_free_space();
+    char msg[64];
+    snprintf(msg, sizeof(msg), "SD back, lost: %lu samples, %lu log entries",
+             (unsigned long)s_lost_samples, (unsigned long)s_lost_log_entries);
+    ESP_LOGI(TAG, "%s", msg);
+    oplog_log(OPLOG_LEVEL_INFO, 1005, msg);
+    s_lost_samples = 0;
+    s_lost_log_entries = 0;
+}
+
+static void handle_log_entry(const oplog_entry_t *entry) {
+    if (!s_card_ok) {
+        s_lost_log_entries++;
+        return;
+    }
+    const char *lvl = (entry->level == OPLOG_LEVEL_INFO) ? "INFO" :
+                      (entry->level == OPLOG_LEVEL_WARN) ? "WARN" : "ERROR";
+    char msg[sizeof(entry->message)];
+    for (size_t i = 0; i < sizeof(msg); i++) {
+        char c = entry->message[i];
+        msg[i] = (c == '"' || c == '\n' || c == '\r') ? ' ' : c;
+    }
+    msg[sizeof(msg) - 1] = '\0';
+    snprintf(s_line, sizeof(s_line), "%d,%lld,%s,%u,\"%s\"\n", AUDIT_LOG_FORMAT_VERSION,
+             (long long)entry->timestamp_ms, lvl, (unsigned)entry->event_code, msg);
+
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
+        bool ok = append_line(LOG_FILE_PATH, s_line);
+        xSemaphoreGive(s_spi_mutex);
+        on_write_result(ok);
+    } else {
+        s_lost_log_entries++;
+        ESP_LOGW(TAG, "SPI mutex timeout, audit entry %u lost", (unsigned)entry->event_code);
+    }
+}
+
+static void handle_sample(const sensor_sample_t *sample) {
+    if (!s_card_ok) {
+        s_lost_samples++;
+        return;
+    }
+    if ((++s_sample_write_count % 30) == 0) {
+        refresh_free_space();
+    }
+    if (s_free_mb < MIN_FREE_SPACE_MB) {
+        if (!s_sd_full) {
+            s_sd_full = true;
+            system_status_set(SYS_STATUS_SD_FULL);
+            oplog_log(OPLOG_LEVEL_ERROR, 1001, "SD full: CSV logging suspended");
+        }
+        s_lost_samples++;
+        return;
+    }
+    if (s_sd_full) {
+        s_sd_full = false;
+        system_status_clear(SYS_STATUS_SD_FULL);
+        oplog_log(OPLOG_LEVEL_INFO, 1003, "SD space recovered: CSV logging resumed");
+    }
+
+    if (sample->flags & SAMPLE_FLAG_VALID) {
+        snprintf(s_line, sizeof(s_line), "%u,%lld,%lu,%.2f,%.2f\n", sample->format_version,
+                 (long long)sample->timestamp_ms, (unsigned long)sample->counter,
+                 sample->temperature, sample->humidity);
+        ESP_LOGI(TAG, "Sample #%lu: Temp=%.2f C | Hum=%.2f %%",
+                     (unsigned long)sample->counter, sample->temperature, sample->humidity);
+    } else {
+        snprintf(s_line, sizeof(s_line), "%u,%lld,%lu,,\n", sample->format_version,
+                 (long long)sample->timestamp_ms, (unsigned long)sample->counter);
+        ESP_LOGI(TAG, "Sample #%lu: Temp=%.2f C | Hum=%.2f %%",
+                     (unsigned long)sample->counter, sample->temperature, sample->humidity);
+    }
+
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+        bool ok = append_line(CSV_FILE_PATH, s_line);
+        xSemaphoreGive(s_spi_mutex);
+        on_write_result(ok);
+        if (!ok) s_lost_samples++;
+    } else {
+        s_lost_samples++;
+        ESP_LOGW(TAG, "SPI mutex timeout, sample #%lu lost", (unsigned long)sample->counter);
+    }
+}
 
 static esp_err_t mount_card(void) {
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
@@ -171,125 +287,41 @@ static void on_write_result(bool ok) {
 
 
 static void storage_task(void *pvParameters) {
-    sensor_sample_t sample;
-    oplog_entry_t log_entry;
-    uint32_t free_mb = 1000;
-    uint32_t total_mb = 0;
-    uint32_t sample_write_count = 0;
-    uint32_t lost_samples = 0;
-    bool sd_full = false;
-    char line[160];
-    ESP_LOGI(TAG, "storage_task: SD hot-plug supervision enabled");
-
+    (void)pvParameters;
     if (s_card != NULL && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         s_card_ok = prepare_files();
-        if (s_card_ok) {
-            system_status_clear(SYS_STATUS_SD_ERROR);
-            if (storage_get_free_space_mb(&total_mb, &free_mb) == ESP_OK) {
-                ESP_LOGI(TAG, "microSD Ready: Total=%lu MB, Free=%lu MB",
-                         (unsigned long)total_mb, (unsigned long)free_mb);
-            } else {
-                free_mb = 1000;
-            }
-        } else {
-            system_status_set(SYS_STATUS_SD_ERROR);
-        }
         xSemaphoreGive(s_spi_mutex);
+    }
+    if (s_card_ok) {
+        system_status_clear(SYS_STATUS_SD_ERROR);
+        refresh_free_space();
     } else {
         system_status_set(SYS_STATUS_SD_ERROR);
     }
 
-    TickType_t next_check = xTaskGetTickCount() +
-                            pdMS_TO_TICKS(s_card_ok ? SD_PROBE_PERIOD_MS : SD_RETRY_PERIOD_MS);
+    TickType_t next_retry = xTaskGetTickCount() + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
 
     for (;;) {
-        if ((int32_t)(xTaskGetTickCount() - next_check) >= 0) {
-            if (sd_supervise(&lost_samples)) {
-                if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-                    storage_get_free_space_mb(NULL, &free_mb);
-                    xSemaphoreGive(s_spi_mutex);
-                }
-            }
-            next_check = xTaskGetTickCount() +
-                         pdMS_TO_TICKS(s_card_ok ? SD_PROBE_PERIOD_MS : SD_RETRY_PERIOD_MS);
-        }
-
-        while (s_card_ok && xQueueReceive(s_log_queue, &log_entry, 0) == pdTRUE) {
-            const char *lvl = (log_entry.level == OPLOG_LEVEL_INFO) ? "INFO" :
-                              (log_entry.level == OPLOG_LEVEL_WARN) ? "WARN" : "ERROR";
-            char msg[sizeof(log_entry.message)];
-            for (size_t i = 0; i < sizeof(msg); i++) {
-                char c = log_entry.message[i];
-                msg[i] = (c == '"' || c == '\n' || c == '\r') ? ' ' : c;
-            }
-            msg[sizeof(msg) - 1] = '\0';
-
-            snprintf(line, sizeof(line), "%d,%lld,%s,%u,\"%s\"\n",
-                     AUDIT_LOG_FORMAT_VERSION, (long long)log_entry.timestamp_ms,
-                     lvl, (unsigned)log_entry.event_code, msg);
-
-            if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(200)) == pdTRUE) {
-                bool ok = append_line(LOG_FILE_PATH, line);
-                xSemaphoreGive(s_spi_mutex);
-                on_write_result(ok);
-            } else {
-                ESP_LOGW(TAG, "SPI mutex timeout, audit entry %u lost", (unsigned)log_entry.event_code);
-            }
-        }
-
-        if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(100)) != pdTRUE) {
-            continue;
-        }
-
+        /* Card present: sleep until there is work. Card missing: also wake to retry. */
+        TickType_t timeout = portMAX_DELAY;
         if (!s_card_ok) {
-            lost_samples++;                
-            continue;
+            int32_t remaining = (int32_t)(next_retry - xTaskGetTickCount());
+            timeout = (remaining > 0) ? (TickType_t)remaining : 0;
         }
 
-        if ((++sample_write_count % 30) == 0) {
-            if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-                storage_get_free_space_mb(NULL, &free_mb);
-                xSemaphoreGive(s_spi_mutex);
-            }
+        QueueSetMemberHandle_t ready = xQueueSelectFromSet(s_input_set, timeout);
+        if (ready == s_log_queue) {
+            oplog_entry_t entry;
+            if (xQueueReceive(s_log_queue, &entry, 0) == pdTRUE) handle_log_entry(&entry);
+        } else if (ready == s_sample_queue) {
+            sensor_sample_t sample;
+            if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) handle_sample(&sample);
+            
         }
 
-        if (free_mb < MIN_FREE_SPACE_MB) {
-            if (!sd_full) {
-                sd_full = true;
-                system_status_set(SYS_STATUS_SD_FULL);
-                ESP_LOGE(TAG, "microSD FULL (< %d MB): CSV logging suspended", MIN_FREE_SPACE_MB);
-                oplog_log(OPLOG_LEVEL_ERROR, 1001, "SD full: CSV logging suspended");
-            }
-            continue;
-        }
-        if (sd_full) {
-            sd_full = false;
-            system_status_clear(SYS_STATUS_SD_FULL);
-            oplog_log(OPLOG_LEVEL_INFO, 1003, "SD space recovered: CSV logging resumed");
-        }
-
-        if (sample.flags & SAMPLE_FLAG_VALID) {
-            snprintf(line, sizeof(line), "%u,%lld,%lu,%.2f,%.2f\n",
-                     sample.format_version, (long long)sample.timestamp_ms,
-                     (unsigned long)sample.counter, sample.temperature, sample.humidity);
-        } else {
-            snprintf(line, sizeof(line), "%u,%lld,%lu,,\n",
-                     sample.format_version, (long long)sample.timestamp_ms,
-                     (unsigned long)sample.counter);
-        }
-
-        if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
-            bool ok = append_line(CSV_FILE_PATH, line);
-            xSemaphoreGive(s_spi_mutex);
-            on_write_result(ok);
-            if (ok && (sample.flags & SAMPLE_FLAG_VALID)) {
-                ESP_LOGI(TAG, "Logged to SD -> Temp: %.2f C | Hum: %.2f %%",
-                         sample.temperature, sample.humidity);
-            } else if (!ok) {
-                lost_samples++;
-            }
-        } else {
-            ESP_LOGW(TAG, "SPI mutex timeout, sample #%lu lost", (unsigned long)sample.counter);
+        if (!s_card_ok && (int32_t)(xTaskGetTickCount() - next_retry) >= 0) {
+            try_remount();
+            next_retry = xTaskGetTickCount() + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
         }
     }
 }
@@ -316,8 +348,27 @@ esp_err_t storage_mount_sd(int cs_pin, SemaphoreHandle_t spi_mutex) {
 }
 
 esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue, SemaphoreHandle_t spi_mutex) {
+    if (!sample_queue || !log_queue || !spi_mutex) return ESP_ERR_INVALID_ARG;
     s_sample_queue = sample_queue;
     s_log_queue = log_queue;
     s_spi_mutex = spi_mutex;
+
+    UBaseType_t log_len = uxQueueMessagesWaiting(log_queue) + uxQueueSpacesAvailable(log_queue);
+    s_input_set = xQueueCreateSet(uxQueueSpacesAvailable(sample_queue) + log_len);
+    if (s_input_set == NULL) return ESP_ERR_NO_MEM;
+
+    /* A queue must be empty to join a set: park log entries posted during boot, then re-send them */
+    UBaseType_t parked = uxQueueMessagesWaiting(log_queue);
+    oplog_entry_t *boot_entries = parked ? malloc(parked * sizeof(oplog_entry_t)) : NULL;
+    if (parked && !boot_entries) return ESP_ERR_NO_MEM;
+    for (UBaseType_t n = 0; n < parked; n++) xQueueReceive(log_queue, &boot_entries[n], 0);
+
+    bool joined = (xQueueAddToSet(sample_queue, s_input_set) == pdPASS) &&
+                  (xQueueAddToSet(log_queue, s_input_set) == pdPASS);
+
+    for (UBaseType_t n = 0; n < parked; n++) xQueueSend(log_queue, &boot_entries[n], 0);
+    free(boot_entries);
+    if (!joined) return ESP_FAIL;
+
     return (xTaskCreate(storage_task, "storage_task", 6144, NULL, 5, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }

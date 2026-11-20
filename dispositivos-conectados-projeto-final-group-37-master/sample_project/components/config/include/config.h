@@ -5,10 +5,14 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "esp_event.h"
 
 #define ECONODE_CONFIG_FILE_PATH "/sdcard/config.json"
 
 esp_err_t config_init(SemaphoreHandle_t spi_mutex);
+
+ESP_EVENT_DECLARE_BASE(CONFIG_EVENT);
+enum { CONFIG_EVENT_CHANGED };
 
 typedef struct {
     uint16_t period_ms;          /* pot sampling period */

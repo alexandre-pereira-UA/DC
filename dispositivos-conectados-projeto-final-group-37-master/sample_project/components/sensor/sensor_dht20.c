@@ -3,6 +3,7 @@
 #include "driver/i2c_master.h"
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "esp_event.h"
 #include "sample_data.h"
 #include "system_status.h"
 #include "oplog.h"
@@ -10,15 +11,18 @@
 
 static const char *TAG = "DHT20";
 
-#define DHT20_I2C_ADDR 0x38
+#define DHT20_I2C_ADDR            0x38
+#define DHT20_I2C_TIMEOUT_MS      100
+#define DHT20_POWER_ON_DELAY_MS   100   /* datasheet: wait after power-on */
+#define DHT20_MEASURE_DELAY_MS    80    /* datasheet: conversion time */
+#define DHT20_STATUS_CALIBRATED   0x18
 
 static i2c_master_dev_handle_t s_dht20_handle = NULL;
 static MessageBufferHandle_t s_msg_buffer = NULL;
-static volatile uint32_t s_sampling_period_sec = 1;
 static TaskHandle_t s_task_handle = NULL;
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
-    uint8_t crc = 0xFF;                       
+    uint8_t crc = 0xFF;
     for (size_t i = 0; i < len; i++) {
         crc ^= data[i];
         for (int b = 0; b < 8; b++) {
@@ -31,60 +35,114 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
 static esp_err_t dht20_reset_register(uint8_t reg) {
     uint8_t cmd[3] = {reg, 0x00, 0x00};
     uint8_t rx[3] = {0};
-    esp_err_t err = i2c_master_transmit(s_dht20_handle, cmd, sizeof(cmd), 100);
+    esp_err_t err = i2c_master_transmit(s_dht20_handle, cmd, sizeof(cmd), DHT20_I2C_TIMEOUT_MS);
     if (err != ESP_OK) return err;
     vTaskDelay(pdMS_TO_TICKS(5));
-    err = i2c_master_receive(s_dht20_handle, rx, sizeof(rx), 100);
+    err = i2c_master_receive(s_dht20_handle, rx, sizeof(rx), DHT20_I2C_TIMEOUT_MS);
     if (err != ESP_OK) return err;
     vTaskDelay(pdMS_TO_TICKS(10));
     uint8_t wr[3] = {(uint8_t)(0xB0 | reg), rx[1], rx[2]};
-    return i2c_master_transmit(s_dht20_handle, wr, sizeof(wr), 100);
+    return i2c_master_transmit(s_dht20_handle, wr, sizeof(wr), DHT20_I2C_TIMEOUT_MS);
+}
+
+/* Datasheet start-up check: re-initialise registers if the sensor is not calibrated.
+ * Used at boot and again after the sensor comes back (hot-plug). */
+static esp_err_t dht20_check_and_init(void) {
+    uint8_t status = 0;
+    esp_err_t err = i2c_master_receive(s_dht20_handle, &status, 1, DHT20_I2C_TIMEOUT_MS);
+    if (err != ESP_OK) return err;
+
+    if ((status & DHT20_STATUS_CALIBRATED) != DHT20_STATUS_CALIBRATED) {
+        ESP_LOGW(TAG, "Status 0x%02X: re-initialising registers", status);
+        const uint8_t regs[3] = {0x1B, 0x1C, 0x1E};
+        for (int i = 0; i < 3; i++) {
+            err = dht20_reset_register(regs[i]);
+            if (err != ESP_OK) return err;
+        }
+    }
+    return ESP_OK;
 }
 
 static esp_err_t dht20_measure(float *temp, float *hum) {
     const uint8_t trigger[3] = {0xAC, 0x33, 0x00};
     vTaskDelay(pdMS_TO_TICKS(10));
-    esp_err_t err = i2c_master_transmit(s_dht20_handle, trigger, sizeof(trigger), 100);
+    esp_err_t err = i2c_master_transmit(s_dht20_handle, trigger, sizeof(trigger), DHT20_I2C_TIMEOUT_MS);
     if (err != ESP_OK) return err;
 
-    vTaskDelay(pdMS_TO_TICKS(80));
+    vTaskDelay(pdMS_TO_TICKS(DHT20_MEASURE_DELAY_MS));
     uint8_t rx[7] = {0};
-    err = i2c_master_receive(s_dht20_handle, rx, sizeof(rx), 100);
+    err = i2c_master_receive(s_dht20_handle, rx, sizeof(rx), DHT20_I2C_TIMEOUT_MS);
     if (err != ESP_OK) return err;
 
-    if (rx[0] & 0x80) return ESP_ERR_NOT_FINISHED;            
+    if (rx[0] & 0x80) return ESP_ERR_NOT_FINISHED;
     if (dht20_crc8(rx, 6) != rx[6]) return ESP_ERR_INVALID_CRC;
 
-    uint32_t s_rh = ((uint32_t)rx[1] << 12) | ((uint32_t)rx[2] << 4) | (rx[3] >> 4);
-    uint32_t s_t  = ((uint32_t)(rx[3] & 0x0F) << 16) | ((uint32_t)rx[4] << 8) | rx[5];
-    *hum  = ((float)s_rh / 1048576.0f) * 100.0f;
-    *temp = ((float)s_t  / 1048576.0f) * 200.0f - 50.0f;
+    uint32_t raw_hum  = ((uint32_t)rx[1] << 12) | ((uint32_t)rx[2] << 4) | (rx[3] >> 4);
+    uint32_t raw_temp = ((uint32_t)(rx[3] & 0x0F) << 16) | ((uint32_t)rx[4] << 8) | rx[5];
+    *hum  = ((float)raw_hum  / 1048576.0f) * 100.0f;
+    *temp = ((float)raw_temp / 1048576.0f) * 200.0f - 50.0f;
     return ESP_OK;
 }
 
+static TickType_t sampling_period_ticks(void) {
+    return pdMS_TO_TICKS(config_get_sampling_period() * 1000u);   /* read every time: no local copy */
+}
+
+/* Runs in the event loop task: only signals the sensor task (no data). */
+static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
+    (void)arg; (void)base; (void)id; (void)data;
+    if (s_task_handle) {
+        xTaskNotifyGive(s_task_handle);
+    }
+}
+
+/* Blocks until next_sample; a config change re-plans it from the last sample time,
+ * so a shorter period takes effect at once instead of after the old period. */
+static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample) {
+    for (;;) {
+        int32_t remaining = (int32_t)(*next_sample - xTaskGetTickCount());
+        if (remaining <= 0) return;
+        if (ulTaskNotifyTake(pdTRUE, (TickType_t)remaining) > 0) {
+            *next_sample = last_sample + sampling_period_ticks();
+            ESP_LOGI(TAG, "Sampling period changed to %lu s", (unsigned long)config_get_sampling_period());
+        }
+    }
+}
+
 static void sensor_task(void *arg) {
-    vTaskDelay(pdMS_TO_TICKS(120));
-    TickType_t last_wake_time = xTaskGetTickCount();
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
+
     uint32_t attempt = 0;
     bool had_error = false;
+    TickType_t last_sample = xTaskGetTickCount();
+    TickType_t next_sample = last_sample;             /* first sample right away */
 
     for (;;) {
+        wait_for_next_sample(&next_sample, last_sample);
+        last_sample = next_sample;                     /* drift-free schedule */
+
         sensor_sample_t sample = {
             .format_version = SENSOR_DATA_FORMAT_VERSION,
             .timestamp_ms = esp_timer_get_time() / 1000,
             .counter = attempt++,
         };
 
+        if (had_error) {
+            dht20_check_and_init();                    /* sensor may have been reconnected */
+        }
+
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
-            sample.flags = SAMPLE_FLAG_VALID; 
+            sample.flags = SAMPLE_FLAG_VALID;
+            ESP_LOGI(TAG, "Sample #%lu: Temp=%.2f C | Hum=%.2f %%",(unsigned long)sample.counter, sample.temperature, sample.humidity);
             if (had_error) {
                 had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_INFO, 2000, "DHT20 sensor recovered");
             }
         } else {
-            sample.flags = 0; 
+            sample.flags = 0;
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
             if (!had_error) {
@@ -95,15 +153,16 @@ static void sensor_task(void *arg) {
             ESP_LOGW(TAG, "Measurement #%lu failed: %s", (unsigned long)sample.counter, esp_err_to_name(err));
         }
 
+        /* Never blocks (RNF1): if the buffer is full the new sample is dropped (ADR 0001) */
         size_t sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (sent != sizeof(sample)) {
             ESP_LOGW(TAG, "Message Buffer full, dropping sample #%lu", (unsigned long)sample.counter);
         }
 
-        uint32_t period_sec = config_get_sampling_period();
-
-        if (xTaskDelayUntil(&last_wake_time, pdMS_TO_TICKS(period_sec * 1000u)) == pdFALSE) {
+        next_sample = last_sample + sampling_period_ticks();
+        if ((int32_t)(xTaskGetTickCount() - next_sample) >= 0) {
             ESP_LOGW(TAG, "Sampling period exceeded");
+            next_sample = xTaskGetTickCount();
         }
     }
 }
@@ -129,39 +188,20 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
     ret = i2c_master_bus_add_device(bus_handle, &dev_cfg, &s_dht20_handle);
     if (ret != ESP_OK) return ret;
 
-    vTaskDelay(pdMS_TO_TICKS(100));
-    uint8_t status = 0;
-    ret = i2c_master_receive(s_dht20_handle, &status, 1, 100);
-    if (ret != ESP_OK) {
-        ESP_LOGW(TAG, "DHT20 not detected at boot (sensor offline). Task will retry dynamically.");
-        system_status_set(SYS_STATUS_SENSOR_ERROR); 
-        return ESP_OK; 
+    vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
+    if (dht20_check_and_init() != ESP_OK) {
+        /* Not fatal: the task keeps sampling and recovers when the sensor appears */
+        ESP_LOGW(TAG, "DHT20 not ready at boot: the task will retry");
+        system_status_set(SYS_STATUS_SENSOR_ERROR);
     }
-
-    if ((status & 0x18) != 0x18) {
-        ESP_LOGW(TAG, "Status 0x%02X: re-initializing registers", status);
-        const uint8_t regs[3] = {0x1B, 0x1C, 0x1E};
-        for (int i = 0; i < 3; i++) {
-            if (dht20_reset_register(regs[i]) != ESP_OK) {
-                ESP_LOGE(TAG, "Register 0x%02X init failed", regs[i]);
-                system_status_set(SYS_STATUS_SENSOR_ERROR);
-                break;
-            }
-        }
-    }
-    return ESP_OK;
-}
-
-esp_err_t dht20_set_period(uint32_t period_seconds) {
-    if (period_seconds < 1 || period_seconds > 3600) {
-        return ESP_ERR_INVALID_ARG;
-    }
-    s_sampling_period_sec = period_seconds;
-    ESP_LOGI(TAG, "Sampling period set to %lu seconds", (unsigned long)period_seconds);
     return ESP_OK;
 }
 
 esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
+    if (msg_buffer == NULL) return ESP_ERR_INVALID_ARG;
     s_msg_buffer = msg_buffer;
-    return (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) == pdPASS) ? ESP_OK : ESP_FAIL;
-}
+    if (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) != pdPASS) {
+        return ESP_FAIL;
+    }
+    return esp_event_handler_register(CONFIG_EVENT, CONFIG_EVENT_CHANGED, on_config_changed, NULL);
+}       

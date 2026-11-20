@@ -2,10 +2,16 @@
 #include "freertos/event_groups.h"
 
 static EventGroupHandle_t s_group = NULL;
-static TaskHandle_t s_listeners[SYS_STATUS_MAX_LISTENERS];
-static size_t s_listener_count = 0;
 static uint32_t s_latched_bits = 0;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
+
+typedef struct {
+    TaskHandle_t task;            /* woken by task notification, or */
+    SemaphoreHandle_t semaphore;  /* given (binary semaphore) */
+} status_listener_t;
+
+static status_listener_t s_listeners[SYS_STATUS_MAX_LISTENERS];
+static size_t s_listener_count = 0;
 
 esp_err_t system_status_init(void) {
     if (s_group == NULL) {
@@ -16,8 +22,28 @@ esp_err_t system_status_init(void) {
 
 static void notify_listeners(void) {
     for (size_t i = 0; i < s_listener_count; i++) {
-        xTaskNotifyGive(s_listeners[i]);   /* signal only: readers fetch the bits themselves */
+        if (s_listeners[i].task)      xTaskNotifyGive(s_listeners[i].task);
+        if (s_listeners[i].semaphore) xSemaphoreGive(s_listeners[i].semaphore);
     }
+}
+
+static esp_err_t add_listener(TaskHandle_t task, SemaphoreHandle_t semaphore) {
+    esp_err_t result = ESP_ERR_NO_MEM;
+    taskENTER_CRITICAL(&s_lock);
+    if (s_listener_count < SYS_STATUS_MAX_LISTENERS) {
+        s_listeners[s_listener_count++] = (status_listener_t){ task, semaphore };
+        result = ESP_OK;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    return result;
+}
+
+esp_err_t system_status_add_listener(TaskHandle_t task) {
+    return task ? add_listener(task, NULL) : ESP_ERR_INVALID_ARG;
+}
+
+esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore) {
+    return semaphore ? add_listener(NULL, semaphore) : ESP_ERR_INVALID_ARG;
 }
 
 void system_status_set(uint32_t bits) {
@@ -45,18 +71,6 @@ void system_status_clear(uint32_t bits) {
 
 uint32_t system_status_get(void) {
     return s_group ? (uint32_t)xEventGroupGetBits(s_group) : 0;
-}
-
-esp_err_t system_status_add_listener(TaskHandle_t task) {
-    if (task == NULL) return ESP_ERR_INVALID_ARG;
-    esp_err_t result = ESP_ERR_NO_MEM;
-    taskENTER_CRITICAL(&s_lock);
-    if (s_listener_count < SYS_STATUS_MAX_LISTENERS) {
-        s_listeners[s_listener_count++] = task;
-        result = ESP_OK;
-    }
-    taskEXIT_CRITICAL(&s_lock);
-    return result;
 }
 
 uint32_t system_status_take_latched(uint32_t mask) {

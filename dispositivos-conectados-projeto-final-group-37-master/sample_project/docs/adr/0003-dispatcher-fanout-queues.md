@@ -20,3 +20,10 @@ Criar uma `dispatcher_task` que lê do Message Buffer e entrega cópias da amost
 * **Política de descarte: "drop newest"** (o dispatcher envia com timeout 0 e, se a fila está cheia, perde a amostra nova). É a política segura, porque o dispatcher não precisa de ler da fila do consumidor. É registada a 1.ª perda e depois uma em cada 100, para não inundar o `audit.log`.
 * Se o cartão SD não montar, o `storage` **não** se subscreve, logo nenhuma fila enche sem consumidor.
 * O tipo partilhado `sensor_sample_t` passou para `components/sample_data/`, para o `storage` não depender do módulo `sensor`.
+
+## Atualização 2026-11-20: consumidores sem acordares periódicos (RNF1)
+* **storage_task:** deixa de esperar na fila de amostras com timeout de 100 ms e de testar o cartão a cada 1 s. Passa a esperar numa QueueSet com a fila de amostras e a fila de log (xQueueSelectFromSet): com o cartão presente bloqueia sem timeout; sem cartão, o timeout é o tempo até à próxima tentativa de remontagem (3 s).
+* **Deteção de remoção do cartão:** passa a ser feita pela primeira escrita que falha (no máximo um período de amostragem depois), em vez da leitura de um setor a cada segundo. Troca-se uma deteção ligeiramente mais tardia por não acordar o CPU nem ocupar o SPI sem haver trabalho (RNF1, preparação do RNF8).
+* **Sem cartão**, as entradas de log também são descartadas e contadas (antes ficavam na fila até a encher). Ao remontar, é escrita no audit.log uma entrada com o número de amostras e de entradas de log perdidas.
+Uma fila só pode entrar numa QueueSet vazia: as entradas de log geradas durante o arranque são retiradas e reenviadas em storage_start_task().
+* **display_task:** deixa o timeout de 250 ms. Espera numa QueueSet com a sua fila de amostras e um semáforo binário dado pelo system_status quando o estado muda (ver ADR 0006).

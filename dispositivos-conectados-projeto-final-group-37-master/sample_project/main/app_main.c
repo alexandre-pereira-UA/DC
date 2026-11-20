@@ -19,6 +19,7 @@
 #include "wifi_manager.h"
 #include "telemetry.h"
 #include "backlight.h"
+#include "esp_event.h"
 
 static const char *TAG = "MAIN_APP";
 
@@ -37,6 +38,8 @@ void app_main(void) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
     }
+
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
     ESP_ERROR_CHECK(ret);
 
     ESP_ERROR_CHECK(system_status_init());

@@ -24,6 +24,8 @@ static const char *TAG = "DISPLAY";
 static spi_device_handle_t s_spi_dev = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
 static SemaphoreHandle_t s_spi_mutex = NULL;
+static QueueHandle_t s_sample_queue = NULL;
+static SemaphoreHandle_t s_status_changed = NULL;
 
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
@@ -244,33 +246,51 @@ static void display_update_sensor_data(const sensor_sample_t *sample) {
 }
 
 static void display_task(void *arg) {
-    QueueHandle_t q = (QueueHandle_t)arg;
-    sensor_sample_t sample;
+    QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
                           SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN |
                           SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL;
-    uint32_t shown = 0;
-    bool first = true;
+    uint32_t shown_status = UINT32_MAX;              /* forces the first draw */
 
     for (;;) {
-        if (xQueueReceive(q, &sample, pdMS_TO_TICKS(250)) == pdTRUE) {
-            display_update_sensor_data(&sample);
-        }
-
         uint32_t st = system_status_get() & mask;
-        if (first || st != shown) {
-            first = false;
-            shown = st;
+        if (st != shown_status) {
+            shown_status = st;
             const char *net = (st & SYS_STATUS_SERVER_UP) ? "SRV" : (st & SYS_STATUS_WIFI_UP) ? "WF" : "OFF";
             const char *ble = (st & SYS_STATUS_BLE_CONN) ? "CON" : (st & SYS_STATUS_BLE_ADV) ? "ADV" : "OFF";
             const char *sd  = (st & SYS_STATUS_SD_ERROR) ? "ERR" : (st & SYS_STATUS_SD_FULL) ? "FUL" : "OK";
             bool sd_bad = (st & (SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL)) != 0;
             display_update_status(net, ble, sd, sd_bad);
         }
+
+        /* Sleeps until a sample arrives or a status bit changes: no periodic wake-up */
+        QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
+        if (ready == s_sample_queue) {
+            sensor_sample_t sample;
+            if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {
+                display_update_sensor_data(&sample);
+            }
+        } else if (ready == s_status_changed) {
+            xSemaphoreTake(s_status_changed, 0);     /* loop re-reads the status */
+        }
     }
 }
 
 esp_err_t display_start(QueueHandle_t sample_queue) {
     if (sample_queue == NULL) return ESP_ERR_INVALID_ARG;
-    return (xTaskCreate(display_task, "display_task", 4096, sample_queue, 3, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
+    s_sample_queue = sample_queue;
+    s_status_changed = xSemaphoreCreateBinary();
+    if (s_status_changed == NULL) return ESP_ERR_NO_MEM;
+
+    /* Members must be empty when added: called before sample_hub_start() */
+    QueueSetHandle_t input_set = xQueueCreateSet(uxQueueSpacesAvailable(sample_queue) + 1);
+    if (input_set == NULL) return ESP_ERR_NO_MEM;
+    if (xQueueAddToSet(sample_queue, input_set) != pdPASS ||
+        xQueueAddToSet(s_status_changed, input_set) != pdPASS) {
+        return ESP_FAIL;
+    }
+    esp_err_t err = system_status_add_listener_semaphore(s_status_changed);
+    if (err != ESP_OK) return err;
+
+    return (xTaskCreate(display_task, "display_task", 4096, input_set, 3, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }

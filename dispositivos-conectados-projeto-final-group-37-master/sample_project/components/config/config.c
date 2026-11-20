@@ -37,6 +37,8 @@ typedef struct {
     char     wifi_pass[65];
 } app_config_t;
 
+
+
 static app_config_t s_cfg;
 static SemaphoreHandle_t s_cfg_mutex = NULL;
 static SemaphoreHandle_t s_spi_mutex = NULL;
@@ -59,6 +61,13 @@ static void load_defaults(void) {
     s_cfg.ble_uuid_base[sizeof(s_cfg.ble_uuid_base) - 1] = '\0';
     s_cfg.wifi_ssid[0] = '\0'; 
     s_cfg.wifi_pass[0] = '\0'; 
+}
+
+ESP_EVENT_DEFINE_BASE(CONFIG_EVENT);
+
+static void notify_config_changed(void) {
+    /* Fails harmlessly if the default event loop does not exist yet */
+    esp_event_post(CONFIG_EVENT, CONFIG_EVENT_CHANGED, NULL, 0, 0);
 }
 
 static cJSON* config_to_json(void) {
@@ -380,7 +389,9 @@ esp_err_t config_set_sampling_period(uint32_t period_sec) {
     if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         s_cfg.sampling_period_sec = period_sec;
         xSemaphoreGive(s_cfg_mutex);
-        return config_save_to_sd();
+        esp_err_t err = config_save_to_sd();
+        notify_config_changed();
+        return err;
     }
     return ESP_ERR_TIMEOUT;
 }
@@ -391,7 +402,9 @@ esp_err_t config_set_wifi(const char *ssid, const char *pass) {
         strncpy(s_cfg.wifi_ssid, ssid, sizeof(s_cfg.wifi_ssid) - 1);
         strncpy(s_cfg.wifi_pass, pass, sizeof(s_cfg.wifi_pass) - 1);
         xSemaphoreGive(s_cfg_mutex);
-        return config_save_to_sd();
+        esp_err_t err = config_save_to_sd();
+        notify_config_changed();
+        return err;
     }
     return ESP_ERR_TIMEOUT;
 }

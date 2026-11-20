@@ -3,6 +3,8 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
+
 
 #define SYS_STATUS_WIFI_UP        (1u << 0)
 #define SYS_STATUS_SERVER_UP      (1u << 1)
@@ -36,3 +38,6 @@ esp_err_t system_status_add_listener(TaskHandle_t task);
  *        call, and clears that record. Lets a reader see short pulses it missed.
  */
 uint32_t  system_status_take_latched(uint32_t mask);
+
+/** @brief Like add_listener, but gives a binary semaphore (usable in a QueueSet). */
+esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore);
