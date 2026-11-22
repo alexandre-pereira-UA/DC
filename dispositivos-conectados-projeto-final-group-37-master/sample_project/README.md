@@ -27,7 +27,6 @@
 | **RF16** | Comparação fundamentada, com medições próprias | não iniciado | — |
 | **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | não iniciado | — |
 | **RF18** | Indicar nº de leituras adquiridas e não confirmadas | não iniciado | — |
-
 | **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
 | **RNF2** | Tolerância a falhas na rede | em curso | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
