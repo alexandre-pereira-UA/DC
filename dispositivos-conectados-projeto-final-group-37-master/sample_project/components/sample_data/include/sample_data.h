@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define SENSOR_DATA_FORMAT_VERSION  2
+#define SENSOR_DATA_FORMAT_VERSION  3
 
 #define SAMPLE_FLAG_VALID           (1u << 0)
 #define SAMPLE_FLAG_TIME_VALID      (1u << 1)   /* utc_ms comes from a synchronised clock */

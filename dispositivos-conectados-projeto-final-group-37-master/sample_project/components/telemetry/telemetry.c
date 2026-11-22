@@ -13,6 +13,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <time.h>
 
 static const char *TAG = "TELEMETRY";
 
@@ -40,6 +41,19 @@ static void ring_push(const sensor_sample_t *s) {
     s_count++;
 }
 
+/* UTC in ISO 8601 with milliseconds, e.g. "2026-11-22T17:56:17.518Z" (24 chars).
+ * Same format as the "utc" column of the SD queue segments (ADR 0013). */
+static void utc_to_iso(int64_t utc_ms, char out[25]) {
+    time_t secs = (time_t)(utc_ms / 1000);
+    struct tm tm;
+    gmtime_r(&secs, &tm);
+    /* unsigned modulo bounds every field, so -Werror=format-truncation is satisfied */
+    snprintf(out, 25, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
+             (unsigned)(tm.tm_year + 1900) % 10000u, (unsigned)(tm.tm_mon + 1) % 100u,
+             (unsigned)tm.tm_mday % 100u, (unsigned)tm.tm_hour % 100u, (unsigned)tm.tm_min % 100u,
+             (unsigned)tm.tm_sec % 100u, (unsigned)(utc_ms % 1000) % 1000u);
+}
+
 static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -61,6 +75,11 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
      * so the value is exact and is printed as an integer. */
     if (sample->flags & SAMPLE_FLAG_TIME_VALID) {
         cJSON_AddNumberToObject(root, "utc_ms", (double)sample->utc_ms);
+
+        /* NEW: same instant, human-readable (RF4'): the program uses utc_ms, a person reads utc */
+        char utc_iso[25];
+        utc_to_iso(sample->utc_ms, utc_iso);
+        cJSON_AddStringToObject(root, "utc", utc_iso);
     }
 
     if (sample->flags & SAMPLE_FLAG_VALID) {
