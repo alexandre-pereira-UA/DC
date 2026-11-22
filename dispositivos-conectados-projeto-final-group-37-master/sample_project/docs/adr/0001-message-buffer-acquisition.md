@@ -27,4 +27,7 @@ Adotar o FreeRTOS Message Buffer (`MessageBufferHandle_t`) como o mecanismo de s
 * **Dimensão:** mantém-se a capacidade de 5 amostras. Cada mensagem ocupa 24 B + 4 B de cabeçalho do Message Buffer = 28 B, logo 140 B no total (antes 180 B). sample_hub_init() calcula o tamanho com sizeof, por isso o código do buffer não mudou.
 * A justificação da capacidade e o comportamento quando enche (descartar a amostra nova, sem bloquear) mantêm-se.
 * **Clarificação:** O Message Buffer é o mecanismo de aquisição sorteado para o grupo. A consequência estrutural dessa escolha é a indicada acima: sendo SPSC, obriga a um único leitor (dispatcher_task) que replica as amostras para os consumidores. 
-* 
+
+## Atualização 2026-11-21: amostra v2 com `seq` e UTC (RF4')
+* `sensor_sample_t` passou a `format_version` 2: `uptime_ms` (`int64_t`), `utc_ms` (`int64_t`), `seq` (`uint32_t`, substitui `counter`), `temperature`, `humidity`, `format_version` e `flags` (novo flag `SAMPLE_FLAG_TIME_VALID`). Com os campos do maior para o menor, a estrutura tem **32 B**, garantido pelo `_Static_assert`.
+* **Dimensão:** mantém-se a capacidade de 5 amostras: 5 × (32 B + 4 B de cabeçalho) = **180 B**. A justificação e o comportamento quando o buffer enche não mudam; a perda passa a ser visível como lacuna no `seq`.

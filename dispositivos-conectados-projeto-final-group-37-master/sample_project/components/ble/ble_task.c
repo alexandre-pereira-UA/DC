@@ -1,4 +1,5 @@
 #include "ble.h"
+#include "ble_gap.h"
 #include "ble_ess.h"
 #include "sample_data.h"
 #include "esp_log.h"
@@ -8,10 +9,6 @@
 
 static const char *TAG = "BLE_TASK";
 
-extern void ble_gap_init_stack(void);
-extern uint16_t ble_gap_get_conn_handle(void);
-extern bool ble_gap_is_temp_subscribed(void);
-extern bool ble_gap_is_hum_subscribed(void);
 
 static void ble_consumer_task(void *arg) {
     QueueHandle_t q = (QueueHandle_t)arg;

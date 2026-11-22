@@ -37,6 +37,12 @@ typedef enum {
     OPLOG_WIFI_CONNECTED        = 5000,
     OPLOG_WIFI_NO_CREDENTIALS   = 5001,
     OPLOG_WIFI_DISCONNECTED     = 5002,
+    /* 7xxx config */
+    OPLOG_CONFIG_CREATED        = 7000,
+    OPLOG_CONFIG_INVALID_JSON   = 7001,
+    OPLOG_CONFIG_BAD_VERSION    = 7002,
+    OPLOG_CONFIG_VALUE_REJECTED = 7003,
+    OPLOG_CONFIG_SAVE_FAILED    = 7004,
     /* 8xxx time */
     OPLOG_TIME_SYNCED           = 8000,
 } oplog_code_t;

@@ -24,9 +24,6 @@ typedef struct {
 void config_get_backlight(backlight_config_t *out);
 
 uint8_t   config_get_version(void);
-uint8_t  config_get_backlight_min_pct(void);
-uint16_t config_get_backlight_hyst_mv(void);
-uint16_t config_get_backlight_poll_ms(void);
 uint16_t  config_get_node_id(void);
 uint32_t  config_get_sampling_period(void);
 esp_err_t config_get_telemetry_uri(char *dest, size_t max_len);

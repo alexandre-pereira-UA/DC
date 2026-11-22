@@ -1,4 +1,5 @@
 #include "ble.h"
+#include "ble_gap.h"
 #include "ble_ess.h"
 #include "config.h"
 #include "system_status.h"

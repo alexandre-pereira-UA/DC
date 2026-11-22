@@ -83,6 +83,7 @@ static void apply_duty(uint32_t duty) {
 static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
+    int filtered_mv = -1;                       /* exponential moving average of the pot voltage */
 
     for (;;) {
         backlight_config_t cfg;
@@ -90,12 +91,18 @@ static void backlight_task(void *arg) {
 
         int mv = 0;
         if (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK) {
+            /* Filter: 1/4 of the new reading, 3/4 of the history. A Wi-Fi transmission
+             * makes the 3V3 rail (and the pot voltage) dip for a moment: the filter keeps
+             * that dip from changing the brightness, while turning the knob still does. */
+            filtered_mv = (filtered_mv < 0) ? mv : (filtered_mv * 3 + mv) / 4;
+
             /* Hysteresis: only touch the PWM when the knob really moved */
-            if (last_applied_mv < 0 || abs(mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
-                uint32_t duty = duty_from_mv(mv, &cfg);
+            if (last_applied_mv < 0 || abs(filtered_mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
+                uint32_t duty = duty_from_mv(filtered_mv, &cfg);
                 apply_duty(duty);
-                last_applied_mv = mv;
-                ESP_LOGI(TAG, "Pot %d mV -> duty %lu/%u", mv, (unsigned long)duty, (unsigned)BACKLIGHT_DUTY_MAX);
+                last_applied_mv = filtered_mv;
+                ESP_LOGI(TAG, "Pot %d mV -> duty %lu/%u", filtered_mv, (unsigned long)duty,
+                         (unsigned)BACKLIGHT_DUTY_MAX);
             }
         }
         vTaskDelay(pdMS_TO_TICKS(cfg.period_ms));

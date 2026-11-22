@@ -18,3 +18,24 @@ Criar `components/system_status/`, um event group com bits de estado (`WIFI_UP`,
 * O LED e o ecrã não incluem nenhum cabeçalho de rede ou BLE (RNF7).
 * Os bits `TX_ACTIVE` e `PROVISIONING` serão postos pelos módulos de telemetria e BLE quando existirem. Até lá, o arranque mostra um auto-teste das quatro cores e o botão BOOT cicla amarelo/azul (`status_led_demo_button_start`, a remover).
 * Eventos pontuais (por exemplo "configuração alterada") **não** são bits: ficam para `esp_event`, porque num event group com vários leitores ninguém sabe quem os limpa.
+
+## Atualização 2026-11-20: aviso de mudança de estado (RF3, RNF1)
+
+### Contexto
+O LED lia o event group a cada 100 ms e o ecrã a cada 250 ms, só para saber se algo tinha mudado. Um event group não permite esperar por "qualquer bit mudou": `xEventGroupWaitBits()` só espera que bits fiquem a 1. Sem leitura periódica surge outro problema: o `TX_ACTIVE` pode ser ligado e desligado antes de o LED correr, e o pulso amarelo perde-se.
+
+### Decisão
+* O `system_status` guarda até 4 *listeners* e avisa-os apenas quando um bit muda de facto em `system_status_set()` / `system_status_clear()`:
+  * por **task notification** (`system_status_add_listener()`), usado pela `status_led_task`;
+  * por **semáforo binário** (`system_status_add_listener_semaphore()`), usado pela `display_task`, porque um semáforo pode entrar numa QueueSet e uma notificação não.
+* O aviso é **só sinal**: quem o recebe lê o estado com `system_status_get()`.
+* **Latch:** `system_status_take_latched(mask)` devolve os bits que estiveram a 1 desde a última chamada e limpa esse registo. O LED usa-o para mostrar o amarelo durante pelo menos 300 ms (`TX_PULSE_MIN_MS`), mesmo que a transmissão já tenha terminado.
+
+### Alternativas consideradas
+* **Leitura periódica (solução anterior):** simples, mas acorda o CPU sem trabalho (RNF1, RNF8) e pode perder pulsos curtos.
+* **`xEventGroupWaitBits()`:** só deteta bits a passar a 1, não deteta bits a passar a 0 (fim de erro, fim de transmissão).
+* **Um evento `esp_event` por mudança:** mais pesado e duplicaria o estado fora do event group.
+
+### Consequências
+* O `system_status` continua a não incluir cabeçalhos de quem o lê (guarda apenas `TaskHandle_t` e `SemaphoreHandle_t`), mantendo o RNF7.
+* O LED só é atualizado quando o estado muda. `status_led_set_state()` passou a ser privada e `status_led_demo_button_start()` foi removida, como previsto neste ADR.
