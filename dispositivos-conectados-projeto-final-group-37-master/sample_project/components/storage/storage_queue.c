@@ -10,16 +10,19 @@
 #include <unistd.h>
 #include <stddef.h>
 #include <errno.h>
+#include <time.h>
 
 static const char *TAG = "SQUEUE";
 
 #define QUEUE_DIR            "/sdcard/queue"
 #define CURSOR_PATH          QUEUE_DIR "/cursor.dat"
-#define SEGMENT_RECORDS      1000          /* ~59 KB per segment */
-#define RECORD_LEN           59
+#define SEGMENT_RECORDS      1000          /* ~70 KB per segment */
+#define RECORD_LEN           70            /* fixed width: 24-char ISO 8601 UTC field */
+#define UTC_ISO_LEN          24            /* "YYYY-MM-DDTHH:MM:SS.mmmZ" */
+#define UTC_NOT_SYNCED       "0000-00-00T00:00:00.000Z"   /* before the first SNTP sync */
 #define CURSOR_MAGIC         0x45435552u   /* "ECUR" */
 
-static const char RECORD_HEADER[] = "format_version,seq,utc_ms,uptime_ms,flags,temp_c,hum_pct\n";
+static const char RECORD_HEADER[] = "format_version,seq,utc,uptime_ms,flags,temp_c,hum_pct\n";
 #define HEADER_LEN (sizeof(RECORD_HEADER) - 1)
 
 typedef struct {               /* one of two slots (A/B) in cursor.dat */
@@ -39,6 +42,41 @@ static void segment_path(uint32_t segment, char *buf, size_t len) {
     snprintf(buf, len, QUEUE_DIR "/q%06lu.csv", (unsigned long)segment);
 }
 
+/* ---------- UTC <-> ISO 8601 (RF4': human-readable date and time on the card) ---------- */
+
+static void utc_to_iso(int64_t utc_ms, bool valid, char out[UTC_ISO_LEN + 1]) {
+    if (!valid || utc_ms <= 0) {
+        memcpy(out, UTC_NOT_SYNCED, UTC_ISO_LEN + 1);
+        return;
+    }
+    time_t secs = (time_t)(utc_ms / 1000);
+    struct tm tm;
+    gmtime_r(&secs, &tm);
+    /* unsigned modulo bounds every field, so -Werror=format-truncation is satisfied */
+    snprintf(out, UTC_ISO_LEN + 1, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
+             (unsigned)(tm.tm_year + 1900) % 10000u, (unsigned)(tm.tm_mon + 1) % 100u,
+             (unsigned)tm.tm_mday % 100u, (unsigned)tm.tm_hour % 100u, (unsigned)tm.tm_min % 100u,
+             (unsigned)tm.tm_sec % 100u, (unsigned)(utc_ms % 1000) % 1000u);
+}
+
+/* Days since 1970-01-01 for a proleptic Gregorian date (newlib has no timegm). */
+static int64_t days_from_civil(int y, int m, int d) {
+    y -= (m <= 2);
+    const int64_t era = (y >= 0 ? y : y - 399) / 400;
+    const int yoe = y - (int)(era * 400);
+    const int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+    const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + doe - 719468;
+}
+
+static int64_t iso_to_utc(const char *iso) {
+    int y, mo, d, h, mi, s, ms;
+    if (sscanf(iso, "%4d-%2d-%2dT%2d:%2d:%2d.%3dZ", &y, &mo, &d, &h, &mi, &s, &ms) != 7 || y == 0) {
+        return 0;                                   /* UTC_NOT_SYNCED */
+    }
+    return ((days_from_civil(y, mo, d) * 86400LL) + h * 3600LL + mi * 60LL + s) * 1000LL + ms;
+}
+
 static bool format_record(const sensor_sample_t *s, char out[RECORD_LEN + 1]) {
     char temp[8], hum[7];
     if (s->flags & SAMPLE_FLAG_VALID) {
@@ -48,23 +86,25 @@ static bool format_record(const sensor_sample_t *s, char out[RECORD_LEN + 1]) {
         snprintf(temp, sizeof(temp), "%7s", "nan");
         snprintf(hum, sizeof(hum), "%6s", "nan");
     }
-    int n = snprintf(out, RECORD_LEN + 1, "%1u,%010lu,%013lld,%012lld,%03u,%s,%s\n",
+    char utc[UTC_ISO_LEN + 1];
+    utc_to_iso(s->utc_ms, (s->flags & SAMPLE_FLAG_TIME_VALID) != 0, utc);
+    int n = snprintf(out, RECORD_LEN + 1, "%1u,%010lu,%s,%012lld,%03u,%s,%s\n",
                      (unsigned)s->format_version, (unsigned long)s->seq,
-                     (long long)s->utc_ms, (long long)s->uptime_ms, (unsigned)s->flags, temp, hum);
+                     utc, (long long)s->uptime_ms, (unsigned)s->flags, temp, hum);
     return n == RECORD_LEN;
 }
 
 static bool parse_record(const char *line, sensor_sample_t *s) {
     unsigned version, flags;
     unsigned long seq;
-    long long utc, uptime;
-    char temp[16], hum[16];
-    if (sscanf(line, "%u,%lu,%lld,%lld,%u,%15[^,],%15[^\n]",
-               &version, &seq, &utc, &uptime, &flags, temp, hum) != 7) {
+    long long uptime;
+    char utc[UTC_ISO_LEN + 1], temp[16], hum[16];
+    if (sscanf(line, "%u,%lu,%24[^,],%lld,%u,%15[^,],%15[^\n]",
+               &version, &seq, utc, &uptime, &flags, temp, hum) != 7) {
         return false;
     }
     *s = (sensor_sample_t){
-        .uptime_ms = uptime, .utc_ms = utc, .seq = (uint32_t)seq,
+        .uptime_ms = uptime, .utc_ms = iso_to_utc(utc), .seq = (uint32_t)seq,
         .temperature = strtof(temp, NULL), .humidity = strtof(hum, NULL),
         .format_version = (uint8_t)version, .flags = (uint8_t)flags,
     };

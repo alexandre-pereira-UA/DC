@@ -1,25 +1,28 @@
-# ADR 0011: Aviso de alteração de configuração por `esp_event` e reprogramação da amostragem
+# ADR 0012: Cartão microSD como fila persistente de entrega (RF4', RF17)
 
-* **Data:** 2026-11-20
-* **Estado:** Aceite
-* **Requisitos associados:** RF1, RNF1, RNF5, RNF7 (base para o RF7' e o RF13 da v2.0)
+* **Data:** 2026-11-21
+* **Estado:** Aceite (lado do armazenamento; a telemetria passa a usá-lo com o RF5'/RF17)
+* **Requisitos associados:** RF4, RF4', RF17, RNF1, RNF7
 
 ## Contexto
-A `sensor_task` lia o período da configuração em cada ciclo, mas dormia com `xTaskDelayUntil()` usando o período anterior: uma alteração de 3600 s para 10 s só tinha efeito até uma hora depois. O diagrama v1.0 previa um "contador `config_version`" como aviso de alteração, mas em `config.c` o `config_version` é a versão de formato do ficheiro (é rejeitado se for diferente de 1), por isso esse aviso nunca existiu. Existia ainda `dht20_set_period()`, sem uso, que guardava uma cópia local do período.
+Na v2.0 o cartão passa a ser a fila persistente das leituras: o estado de entrega de cada registo tem de sobreviver a reinícios, a entrega é por ordem de `seq` e os dados pendentes nunca podem ser apagados por indisponibilidade da rede. Na v1.0 as leituras iam para um `readings.csv` sem estado de entrega e a telemetria guardava os pendentes num anel em RAM.
 
 ## Decisão
-1. O módulo `config` publica `CONFIG_EVENT` / `CONFIG_EVENT_CHANGED` no event loop por omissão depois de cada `config_set_*()` bem-sucedido. O event loop passa a ser criado em `app_main`, logo a seguir à NVS.
-2. O sensor regista um *handler* para esse evento que apenas faz `xTaskNotifyGive()` à `sensor_task` (só sinal, sem dados).
-3. A `sensor_task` espera com `ulTaskNotifyTake()` e timeout igual ao tempo até à próxima amostra. Quando é notificada, recalcula a próxima amostra como "última amostra + novo período"; se esse instante já passou, amostra de imediato.
-4. O agendamento não acumula deriva: a próxima amostra é calculada a partir da anterior planeada e não do fim da medição.
-5. Removido `dht20_set_period()` e a variável `s_sampling_period_sec`.
+1. **Segmentos** `queue/qNNNNNN.csv` com até 1000 registos cada. Cada registo é uma linha CSV de **largura fixa (70 B)**: `format_version,seq,utc,uptime_ms,flags,temp_c,hum_pct`, com a hora UTC em ISO 8601 (`2026-11-22T17:33:15.250Z`, sempre 24 caracteres). A posição de cada registo é calculada diretamente (`cabeçalho + índice × 70`) e uma linha meio escrita por falha de energia é cortada no arranque seguinte (`truncate`).
+2. Cada escrita termina com `fflush` + `fsync`: quando `squeue_append()` devolve sucesso, o registo sobrevive a um corte de energia.
+3. **Cursor de entrega** em `queue/cursor.dat` com **dois slots (A/B)**, cada um com número de geração e CRC32. Escreve-se sempre o slot mais antigo; no arranque usa-se o slot válido com a geração mais alta. Um corte durante a escrita deixa o outro slot intacto. Como a entrega é por ordem, basta um cursor (próximo registo por entregar e último `seq` confirmado), sem estado por registo.
+4. **Cartão cheio:** apagam-se apenas segmentos totalmente confirmados. Se não houver nenhum, o nó sinaliza `SD_FULL` e conta as amostras perdidas.
+5. **API** em `storage.h` para outras tarefas: `storage_peek_pending()`, `storage_ack_up_to()`, `storage_get_pending_count()` e `storage_set_pending_listener()`. Depois de cada registo gravado, a `storage_task` faz `xTaskNotifyGive()` ao *listener*: a notificação **só sinaliza**; os dados são lidos através da API, sob o mutex do SPI.
+6. O código da fila fica em `storage_queue.c` / `storage_queue.h`, privados ao componente.
+7. O `readings.csv` deixa de ser escrito: os segmentos são o registo das leituras.
 
 ## Alternativas consideradas
-* **Manter `xTaskDelayUntil()`:** simples, mas a alteração só tem efeito no fim do período antigo.
-* **Ler periodicamente um contador de geração:** obrigaria o sensor a acordar sem trabalho (RNF1).
-* **Chamada direta do `config` ao sensor:** acoplaria o `config` a um consumidor concreto (RNF7).
+* **Um único ficheiro crescente:** não permite libertar espaço sem reescrever o ficheiro.
+* **Estado de entrega por registo (flag em cada linha):** obriga a reescrever linhas já gravadas; desnecessário com entrega por ordem.
+* **Cursor em NVS:** atómico e simples, mas separa o estado de entrega dos dados (um cartão trocado ficaria inconsistente).
+* **Formato binário:** mais compacto, mas deixa de ser legível no PC para auditoria.
 
 ## Consequências
-* O `config` não conhece quem está interessado nas alterações: `wifi_manager` e `telemetry` poderão subscrever o mesmo evento (reconfiguração em execução e troca de transporte na v2.0).
-* O `config_version` mantém o significado de versão de formato. Um contador de geração, se for necessário, é um campo separado.
-* `config`, `sensor` e `main` passam a depender de `esp_event`.
+* Com 70 B por registo e uma amostra por minuto (~100 KB/dia), um cartão de 1 GB guarda décadas sem rede: o cartão cheio é um limite físico documentado.
+* Cada amostra custa uma escrita com `fsync` (energia, RNF8): o agrupamento de escritas fica como otimização possível.
+* Um registo que não seja interpretável bloqueia a leitura da fila nesse ponto (erro devolvido à telemetria); fica identificado como limitação.
