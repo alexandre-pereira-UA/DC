@@ -179,7 +179,7 @@ Revimos três ADR da v1.0: o `0001` mantém o Message Buffer, mas com a amostra 
 
 
 **Utilização de ferramentas de geração assistida.**
-Recorremos a IA para planear a passagem da v1.0 para a v2.0, rever a análise de impacto e os ADR, perceber os erros do *merge* e despistar a ligação ao broker local e ajudar na revisão dos RF. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa.
+Recorremos a IA para planear a passagem da v1.0 para a v2.0, rever a análise de impacto e os ADR, perceber os erros do *merge* e despistar a ligação ao broker local, ajudar na revisão dos RF e a ajudar nos ficheiros para o broker público. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa.
 
 **Trabalho previsto para a semana seguinte.**
 Implementar o serviço GATT proprietário de configuração por Bluetooth (RF9) e o modo de provisionamento em campo (RF10), para receber as credenciais de rede pelo telemóvel e guardá-las no cartão microSD. Implementar o RF17, para que nenhuma leitura se perca por falta de rede: a telemetria passa a enviar as leituras pendentes guardadas no cartão.
