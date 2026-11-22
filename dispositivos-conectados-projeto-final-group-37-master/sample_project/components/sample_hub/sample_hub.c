@@ -8,9 +8,9 @@
 static const char *TAG = "SAMPLE_HUB";
 
 typedef struct {
-    char          name[16];   /* subscriber name, used only in log messages */
-    QueueHandle_t queue;      /* queue owned by the consumer */
-    uint32_t      dropped;    /* samples lost because this queue was full */
+    char          name[16];   
+    QueueHandle_t queue;      
+    uint32_t      dropped;   
 } subscriber_t;
 
 static MessageBufferHandle_t s_buffer = NULL;
@@ -21,23 +21,19 @@ static void dispatcher_task(void *arg) {
     (void)arg;
     sensor_sample_t sample;
     for (;;) {
-        /* Single reader of the Message Buffer: blocks until the sensor writes a sample */
         size_t n = xMessageBufferReceive(s_buffer, &sample, sizeof(sample), portMAX_DELAY);
         if (n != sizeof(sample)) {
-            continue;                     /* malformed message: ignore it */
+            continue;                     
         }
         for (size_t i = 0; i < s_sub_count; i++) {
-            /* Timeout 0: the dispatcher never waits for a slow consumer (ADR 0003) */
             if (xQueueSend(s_subs[i].queue, &sample, 0) != pdTRUE) {
                 s_subs[i].dropped++;
-                /* Log the 1st loss and then 1 in 100, so the audit log is not flooded */
                 if (s_subs[i].dropped == 1 || (s_subs[i].dropped % 100) == 0) {
                     char msg[64];
                     snprintf(msg, sizeof(msg), "Queue '%s' full, dropped: %lu",
                              s_subs[i].name, (unsigned long)s_subs[i].dropped);
-                    /* CHANGED: sample.counter -> sample.seq (counter no longer exists) */
+                
                     ESP_LOGW(TAG, "%s (seq %lu)", msg, (unsigned long)sample.seq);
-                    /* CHANGED: numeric code 1002 -> named, unique code from oplog.h */
                     oplog_log(OPLOG_LEVEL_WARN, OPLOG_HUB_QUEUE_FULL, msg);
                 }
             }
@@ -46,7 +42,6 @@ static void dispatcher_task(void *arg) {
 }
 
 esp_err_t sample_hub_init(size_t buffer_capacity_samples) {
-    /* Each message costs sizeof(sample) + 4 B length header: 5 x (32 + 4) = 180 B (ADR 0001) */
     s_buffer = xMessageBufferCreate(buffer_capacity_samples * (sizeof(sensor_sample_t) + sizeof(size_t)));
     return s_buffer ? ESP_OK : ESP_ERR_NO_MEM;
 }

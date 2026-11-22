@@ -6,13 +6,12 @@ static const char *TAG = "SEQ";
 
 #define SEQ_NVS_NAMESPACE  "econode"
 #define SEQ_NVS_KEY        "seq_next"
-#define SEQ_BLOCK_SIZE     64      /* one flash write per 64 samples */
+#define SEQ_BLOCK_SIZE     64      
 
 static uint32_t s_next_seq = 0;
 static uint32_t s_reserved_until = 0;
 
-/* Persists the end of a new block before any number of it is used: after a reboot
- * numbering restarts at that end, so it never goes back (it may skip the unused rest). */
+
 static esp_err_t reserve_block(void) {
     nvs_handle_t nvs;
     esp_err_t err = nvs_open(SEQ_NVS_NAMESPACE, NVS_READWRITE, &nvs);
@@ -34,7 +33,7 @@ esp_err_t seq_counter_init(uint32_t *first_seq) {
     nvs_close(nvs);
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) return err;
 
-    s_next_seq = stored;                         /* 0 on the very first boot */
+    s_next_seq = stored;                         
     err = reserve_block();
     if (err == ESP_OK && first_seq) *first_seq = s_next_seq;
     ESP_LOGI(TAG, "Sequence resumes at %lu", (unsigned long)s_next_seq);

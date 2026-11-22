@@ -15,10 +15,10 @@ ESP_EVENT_DECLARE_BASE(CONFIG_EVENT);
 enum { CONFIG_EVENT_CHANGED };
 
 typedef struct {
-    uint16_t period_ms;          /* pot sampling period */
-    uint8_t  min_duty_pct;       /* lowest brightness, screen never fully dark */
-    uint16_t hysteresis_mv;      /* minimum knob change that updates the PWM */
-    uint16_t pot_full_scale_mv;  /* wiper voltage at the end stop */
+    uint16_t period_ms;          
+    uint8_t  min_duty_pct;       
+    uint16_t hysteresis_mv;      
+    uint16_t pot_full_scale_mv;  
 } backlight_config_t;
 
 void config_get_backlight(backlight_config_t *out);

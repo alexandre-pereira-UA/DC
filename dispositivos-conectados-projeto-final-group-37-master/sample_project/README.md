@@ -9,14 +9,14 @@
 
 | Req. | Descrição abreviada | Estado | Evidência de validação |
 | :--- | :--- | :--- | :--- |
-| **RF1** | Aquisição periódica DHT20 | validado | [docs/evidences/RF1/](docs/evidences/RF1-RF2/) |
-| **RF2** | Visualização no TFT | validado | [docs/evidences/RF2/](docs/evidences/RF1-RF2/) |
+| **RF1** | Aquisição periódica DHT20 | funcional | — |
+| **RF2** | Visualização no TFT | funcional | — |
 | **RF3** | Indicação de estado por LED RGB | em curso | - |
-| **RF4** | Registo no microSD e log | validado | [docs/evidences/RF4/](docs/evidences/RF4/) |
+| **RF4** | Registo no microSD e log | funcional | — |
 | **RF5** | Publicação telemetria remota | funcional | — |
-| **RF6** | Controlo de brilho por potenciómetro | não iniciado | — | 
+| **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
 | **RF7** | Leitura de configurações em JSON | funcional | — |
-| **RF8** | GATT Server BLE (Sensing Service) | validado | [docs/evidences/RF8/](docs/evidences/RF8/) |
+| **RF8** | GATT Server BLE (Sensing Service) | funcional | — |
 | **RF9** | GATT proprietário de configuração | não iniciado | — |
 | **RF10** | Provisionamento em campo BLE | não iniciado | — |
 | **RF11** | Estratégia de redução de consumo | não iniciado | — |
@@ -32,10 +32,10 @@
 | **RNF2** | Tolerância a falhas na rede | funcional | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
 | **RNF4** | Interface simples e intuitiva | não iniciado | — |
-| **RNF5** | Alteração parâmetros sem recompilar | em curso | — |
+| **RNF5** | Alteração parâmetros sem recompilar | não iniciado | — |
 | **RNF6** | Práticas de segurança robustas | não iniciado | — |
 | **RNF7** | Interfaces públicas e independência | em curso | — |
-| **RNF8** | Orçamento Energético | não funcional | — |
+| **RNF8** | Orçamento Energético | não iniciado | — |
 
 
 
@@ -139,3 +139,39 @@ Recorremos a IA para ajudar a estruturar os callbacks da pilha NimBLE no ESP-IDF
 
 **Trabalho previsto para a semana seguinte.**
 Desenvolver o serviço GATT proprietário de configuração por Bluetooth (RF9) com os UUIDs do grupo, campo de versão de formato e proteção na característica da palavra-passe. Implementar o modo de provisionamento em campo (RF10) para receber as credenciais de rede pelo telemóvel e guardá-las no cartão microSD.
+
+### Semana 4 (14/11 a 22/11)
+
+**Requisitos trabalhados:** RF1, RF3, RF4, RF5, RF6, RF7, RF8, RNF1
+
+**Trabalho realizado.**
+Nesta quarta semana criámos a tag `v1.0` e começámos a evolução para a versão 2.0 do enunciado, com a análise de impacto em `docs/analise-impacto.md` e o diagrama de arquitetura v2.0. No RF4 atualizado, cada amostra passou a ter um número de sequência (`seq`) que continua entre reinícios, guardado na NVS em blocos de 64 (`components/sensor/seq_counter.c`), e a hora UTC obtida por SNTP (`components/timesync/timesync.c`). Antes da primeira sincronização a amostra fica com o flag `TIME_VALID` a 0. O cartão microSD passou a ser uma fila persistente: as leituras ficam em segmentos `queue/q000001.csv`, `queue/q000002.csv`, … de 1000 registos de largura fixa, com um cursor de entrega (`queue/cursor.dat`) em dois slots protegidos por CRC32 (`components/storage/storage_queue.c`). A hora UTC aparece agora em formato legível, com data, horas, minutos, segundos e milissegundos (por exemplo `2026-11-22T17:56:17.518Z`), tanto nos registos do cartão como na mensagem MQTT, onde o campo `utc` foi acrescentado ao lado do `utc_ms` (`components/telemetry/telemetry.c`). O `audit.log` passou ao formato v2, com UTC e códigos de evento únicos por módulo; o ficheiro antigo é guardado como `audit_v1.log`.
+
+No RF5, a placa pode agora publicar tanto no broker público como num broker Mosquitto local no portátil. Basta mudar o `telemetry_uri` no `config.json`. Para o broker local criámos `local.conf`, com listeners TCP na porta 1883 e WebSocket na 9001, e `start_broker.ps1`, que para o serviço Mosquitto do Windows, cria a regra da firewall, mostra os IPs do portátil e arranca o broker. No RF6, o controlo de brilho saiu do `display.c` para um componente próprio (`components/backlight/backlight.c`): o potenciómetro é lido com o ADC em modo *oneshot* e calibração por *curve fitting*, e o brilho é aplicado por PWM (LEDC, 5 kHz, 13 bits) no pino LIT do TFT, com filtro EMA e histerese de 100 mV. No RF1 e RF7, a configuração passou a validar cada valor antes de o aplicar, a gravar o `config.json` de forma atómica (`config.tmp`, `fsync` e `rename`) e a anunciar cada alteração com o evento `CONFIG_CHANGED`, que o sensor usa para aplicar logo um novo período (`components/config/config.c`, `components/sensor/sensor_dht20.c`). No RF3, as tarefas consumidoras deixaram de acordar periodicamente: a `storage` e o ecrã esperam numa QueueSet e o LED é avisado pelo `system_status`. No RF8, as declarações `extern` entre os ficheiros do BLE foram substituídas por cabeçalhos privados (`components/ble/ble_gap.h`).
+
+**Decisões tomadas.**
+Revimos três ADR da v1.0: o `0001` mantém o Message Buffer, mas com a amostra de 32 B e o buffer recalculado para 180 B; o `0003` passa os consumidores para QueueSet; o `0006` acrescenta ao `system_status` *listeners* e um registo dos bits que estiveram ativos. Criámos cinco ADR novos: `0010` (componente `backlight`), `0011` (`CONFIG_CHANGED` como evento), `0012` (cartão como fila persistente em segmentos), `0013` (`seq` em NVS e hora UTC por SNTP) e `0014` (`audit.log` v2). Decidimos guardar a hora no cartão em ISO 8601, e não em milissegundos, para que a data e a hora se leiam diretamente no CSV; o registo passou de 59 B para 70 B (ADR 0012 e 0013).
+
+**Dificuldades.**
+- O *merge* das alterações deixou o `storage.c` com código antigo e novo misturado e o `app_main.c` a criar duas vezes o *event loop*, o que punha a placa a reiniciar sem parar: resolvido reescrevendo o `storage.c` e corrigindo a ordem de arranque. No `sensor_dht20.c` também faltavam inicializações, que repusemos.
+- O ecrã baixava e subia de brilho em cada transmissão Wi-Fi, porque a queda de tensão da alimentação alterava a leitura do potenciómetro: resolvido com o filtro EMA e a histerese de 100 mV.
+- No broker local a placa dava `select() timeout`. Com os dois no mesmo hotspot, a firewall do Windows bloqueava o `mosquitto.exe` porque o hotspot era tratado como rede pública. Resolvido ligando os dois ao mesmo hotspot, passando a rede a privada e removendo as regras de bloqueio do Mosquitto.
+- Como o registo mudou de tamanho, os segmentos antigos deixaram de ser compatíveis: o `format_version` dos registos passou a 3 e apagámos a pasta `queue` do cartão antes de testar.
+
+**Verificações efetuadas.**
+- No monitor série, cada amostra mostra o `seq`, o *uptime*, a hora UTC, os flags, a temperatura e a humidade. O `seq` continua depois de um reinício e o `utc` passa a ter valor depois da sincronização SNTP (`flags=0x03`).
+- No *MQTTX*, as mensagens chegam ao tópico `econode/1036/data` com `seq`, `uptime_ms`, `utc_ms` e o campo `utc` legível. O valor `utc_ms` recebido corresponde à hora real do envio.
+- No cartão, aparecem `config.json`, `audit.log` e a pasta `queue` com os segmentos `q000001.csv`, …; o `cursor.dat` aparece depois da primeira confirmação do broker.
+- Broker local: o Mosquitto arranca com os listeners nas portas 1883 e 9001, e o *MQTTX* liga-se a `127.0.0.1:1883`.
+- RF6: rodando o potenciómetro, o brilho do TFT varia de forma contínua e deixou de oscilar durante as transmissões.
+
+**Divisão de trabalho.**
+- 112771: [preencher]
+- 119871: [preencher]
+- Trabalho conjunto: [preencher]
+
+**Utilização de ferramentas de geração assistida.**
+Recorremos a IA para planear a passagem da v1.0 para a v2.0, rever a análise de impacto e os ADR, perceber os erros do *merge*, despistar a ligação ao broker local e rever o RF4. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa.
+
+**Trabalho previsto para a semana seguinte.**
+Implementar o RF5 atualizado e o RF17: a telemetria passa a ler as leituras pendentes da fila no cartão e só as dá como entregues depois do PUBACK. Completar o RF7 atualizado (reversão automática aos 60 s, configuração pelo canal de telemetria e eco da configuração). Medir com o PPK2 o consumo da versão 1.0, que serve de referência para o RNF8.

@@ -17,18 +17,17 @@ esp_err_t storage_mount_sd(int cs_pin, SemaphoreHandle_t spi_mutex);
 esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue, SemaphoreHandle_t spi_mutex);
 esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb);
 
-/* ---- Persistent delivery queue (RF4', RF17) ---- */
 
-/** @brief Task notified (signal only, no data) after every record stored. */
+/** @brief Tarefa notificada (apenas sinal, sem dados) após cada registo guardado. */
 esp_err_t storage_set_pending_listener(TaskHandle_t task);
 
-/** @brief Copies up to max pending records, oldest first, without removing them. */
+/** @brief Copia até ao número máximo de registos pendentes, começando pelos mais antigos, sem os eliminar. */
 esp_err_t storage_peek_pending(sensor_sample_t *out, size_t max, size_t *count);
 
-/** @brief Marks every pending record with seq <= seq as delivered (persisted cursor). */
+/** @brief Marca todos os registos pendentes com seq <= seq como entregues (cursor persistido). */
 esp_err_t storage_ack_up_to(uint32_t seq);
 
-/** @brief Number of records stored and not yet acknowledged. */
+/** @brief Número de registos armazenados e ainda não confirmados. */
 uint32_t storage_get_pending_count(void);
 
 #endif

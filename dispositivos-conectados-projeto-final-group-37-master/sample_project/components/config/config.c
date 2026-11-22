@@ -10,7 +10,6 @@
 
 static const char *TAG = "CONFIG";
 
-/* Defaults used when the file is missing, invalid, or a value is out of range (RF7) */
 #define DEFAULT_CONFIG_VERSION           1
 #define DEFAULT_NODE_ID                  1036
 #define DEFAULT_SAMPLING_PERIOD          2
@@ -26,7 +25,7 @@ static const char *TAG = "CONFIG";
 #define CONFIG_TMP_PATH                  "/sdcard/config.tmp"
 
 typedef struct {
-    uint8_t  config_version;              /* file format version, not a change counter */
+    uint8_t  config_version;              
     uint16_t node_id;
     uint32_t sampling_period_sec;
     char     telemetry_uri[128];
@@ -39,13 +38,12 @@ typedef struct {
 } app_config_t;
 
 static app_config_t s_cfg;
-static SemaphoreHandle_t s_cfg_mutex = NULL;   /* protects s_cfg */
-static SemaphoreHandle_t s_spi_mutex = NULL;   /* shared SPI bus (ADR 0002); NULL = no SD card */
+static SemaphoreHandle_t s_cfg_mutex = NULL;   
+static SemaphoreHandle_t s_spi_mutex = NULL;   
 
 ESP_EVENT_DEFINE_BASE(CONFIG_EVENT);
 
 static void notify_config_changed(void) {
-    /* Fails harmlessly if the default event loop does not exist yet */
     esp_event_post(CONFIG_EVENT, CONFIG_EVENT_CHANGED, NULL, 0, 0);
 }
 
@@ -69,7 +67,6 @@ static void load_defaults(void) {
     s_cfg.backlight.pot_full_scale_mv = DEFAULT_POT_FULL_SCALE_MV;
 }
 
-/* ---------- reading the file: every value is validated before it is applied (RF7) ---------- */
 
 static void reject_value(const char *key, const char *why) {
     char msg[64];
@@ -78,7 +75,6 @@ static void reject_value(const char *key, const char *why) {
     oplog_log(OPLOG_LEVEL_WARN, OPLOG_CONFIG_VALUE_REJECTED, msg);
 }
 
-/* Absent key: keep the default silently. Wrong type or out of range: keep the default and log it. */
 static bool get_ranged_int(const cJSON *obj, const char *key, int min, int max, int *out) {
     const cJSON *item = cJSON_GetObjectItem(obj, key);
     if (item == NULL) return false;
@@ -88,7 +84,6 @@ static bool get_ranged_int(const cJSON *obj, const char *key, int min, int max, 
     return true;
 }
 
-/* Strings that do not fit are rejected instead of silently cut */
 static void get_string(const cJSON *obj, const char *key, char *dest, size_t dest_size, bool allow_empty) {
     const cJSON *item = cJSON_GetObjectItem(obj, key);
     if (item == NULL) return;
@@ -99,7 +94,6 @@ static void get_string(const cJSON *obj, const char *key, char *dest, size_t des
     copy_string(dest, dest_size, item->valuestring);
 }
 
-/* Called with s_cfg_mutex held */
 static void apply_json_locked(const cJSON *root) {
     int v;
     if (get_ranged_int(root, "node_id", 1, 65535, &v))          s_cfg.node_id = (uint16_t)v;
@@ -123,9 +117,7 @@ static void apply_json_locked(const cJSON *root) {
     }
 }
 
-/* ---------- writing the file ---------- */
 
-/* Called with s_cfg_mutex held, so the JSON is a consistent snapshot of s_cfg */
 static char *build_json_locked(void) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -150,13 +142,10 @@ static char *build_json_locked(void) {
     return json;
 }
 
-/* Atomic save: config.tmp -> fflush + fsync -> rename over config.json.
- * A power cut leaves either the old or the new file (config_init recovers config.tmp).
- * Frees the JSON text and wipes it first, because it contains the Wi-Fi password. */
 static esp_err_t persist_json(char *json) {
     esp_err_t err;
     if (s_spi_mutex == NULL) {
-        err = ESP_ERR_INVALID_STATE;                       /* no SD card */
+        err = ESP_ERR_INVALID_STATE;                      
     } else if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
         err = ESP_ERR_TIMEOUT;
     } else {
@@ -191,9 +180,7 @@ esp_err_t config_save_to_sd(void) {
     return json ? persist_json(json) : ESP_ERR_NO_MEM;
 }
 
-/* ---------- start-up ---------- */
 
-/* Reads the whole file; called with the SPI mutex held. Caller frees the buffer. */
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return NULL;
@@ -231,7 +218,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
         return ESP_ERR_TIMEOUT;
     }
 
-    /* A power cut between the unlink and the rename of a previous save leaves only config.tmp */
     struct stat st;
     if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0 && stat(CONFIG_TMP_PATH, &st) == 0) {
         rename(CONFIG_TMP_PATH, ECONODE_CONFIG_FILE_PATH);
@@ -253,7 +239,7 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     }
 
     cJSON *root = cJSON_Parse(text);
-    memset(text, 0, strlen(text));                    /* the file contains the Wi-Fi password */
+    memset(text, 0, strlen(text));                    
     free(text);
     if (!root) {
         ESP_LOGE(TAG, "Invalid JSON in config file: defaults in use");
@@ -261,8 +247,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
         return ESP_ERR_INVALID_STATE;
     }
 
-    /* The format version is checked BEFORE anything is applied: a file in an unknown
-     * format is rejected as a whole and the defaults stay in use */
     const cJSON *ver = cJSON_GetObjectItem(root, "config_version");
     if (!ver || !cJSON_IsNumber(ver) || ver->valueint != DEFAULT_CONFIG_VERSION) {
         ESP_LOGE(TAG, "Unsupported or missing config_version: defaults in use");
@@ -283,7 +267,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     return ESP_OK;
 }
 
-/* ---------- getters: always through the mutex, never a cached copy ---------- */
 
 static esp_err_t get_string_field(char *dest, size_t max_len, const char *field) {
     if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
@@ -341,7 +324,6 @@ void config_get_backlight(backlight_config_t *out) {
     }
 }
 
-/* ---------- setters: validate, update under the mutex, persist, then notify (ADR 0011) ---------- */
 
 esp_err_t config_set_sampling_period(uint32_t period_sec) {
     if (period_sec < 1 || period_sec > 3600) return ESP_ERR_INVALID_ARG;
@@ -350,7 +332,7 @@ esp_err_t config_set_sampling_period(uint32_t period_sec) {
     char *json = build_json_locked();
     xSemaphoreGive(s_cfg_mutex);
     esp_err_t err = json ? persist_json(json) : ESP_ERR_NO_MEM;
-    notify_config_changed();                               /* applied in RAM even if the SD failed */
+    notify_config_changed();                               
     return err;
 }
 

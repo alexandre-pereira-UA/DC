@@ -250,7 +250,7 @@ static void display_task(void *arg) {
     const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
                           SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN |
                           SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL;
-    uint32_t shown_status = UINT32_MAX;              /* forces the first draw */
+    uint32_t shown_status = UINT32_MAX;              
 
     for (;;) {
         uint32_t st = system_status_get() & mask;
@@ -263,7 +263,6 @@ static void display_task(void *arg) {
             display_update_status(net, ble, sd, sd_bad);
         }
 
-        /* Sleeps until a sample arrives or a status bit changes: no periodic wake-up */
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
         if (ready == s_sample_queue) {
             sensor_sample_t sample;
@@ -271,7 +270,7 @@ static void display_task(void *arg) {
                 display_update_sensor_data(&sample);
             }
         } else if (ready == s_status_changed) {
-            xSemaphoreTake(s_status_changed, 0);     /* loop re-reads the status */
+            xSemaphoreTake(s_status_changed, 0);     
         }
     }
 }
@@ -282,7 +281,6 @@ esp_err_t display_start(QueueHandle_t sample_queue) {
     s_status_changed = xSemaphoreCreateBinary();
     if (s_status_changed == NULL) return ESP_ERR_NO_MEM;
 
-    /* Members must be empty when added: called before sample_hub_start() */
     QueueSetHandle_t input_set = xQueueCreateSet(uxQueueSpacesAvailable(sample_queue) + 1);
     if (input_set == NULL) return ESP_ERR_NO_MEM;
     if (xQueueAddToSet(sample_queue, input_set) != pdPASS ||

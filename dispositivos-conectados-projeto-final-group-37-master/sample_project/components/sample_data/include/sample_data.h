@@ -5,16 +5,15 @@
 #define SENSOR_DATA_FORMAT_VERSION  3
 
 #define SAMPLE_FLAG_VALID           (1u << 0)
-#define SAMPLE_FLAG_TIME_VALID      (1u << 1)   /* utc_ms comes from a synchronised clock */
+#define SAMPLE_FLAG_TIME_VALID      (1u << 1)   
 
 
-/* Largest member first: 32 bytes, no internal padding (ADR 0001). */
 typedef struct {
-    int64_t  uptime_ms;         /* ms since boot */
-    int64_t  utc_ms;            /* ms since 1970-01-01 UTC; 0 when TIME_VALID is not set */
-    uint32_t seq;               /* monotonic across reboots (RF4') */
-    float    temperature;       /* degrees Celsius */
-    float    humidity;          /* % RH */
+    int64_t  uptime_ms;         
+    int64_t  utc_ms;            
+    uint32_t seq;             
+    float    temperature;       
+    float    humidity;          
     uint8_t  format_version;
     uint8_t  flags;     
 } sensor_sample_t;

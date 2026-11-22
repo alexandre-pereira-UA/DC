@@ -1,6 +1,5 @@
 #pragma once
-/* Private header of the ble component (not in include/): GAP functions used by ble_task.c.
- * Replaces the extern declarations that were in ble_task.c (RNF7). */
+
 #include <stdbool.h>
 #include <stdint.h>
 

@@ -16,8 +16,8 @@ static const char *TAG = "DHT20";
 
 #define DHT20_I2C_ADDR            0x38
 #define DHT20_I2C_TIMEOUT_MS      100
-#define DHT20_POWER_ON_DELAY_MS   100   /* datasheet: wait after power-on */
-#define DHT20_MEASURE_DELAY_MS    80    /* datasheet: conversion time */
+#define DHT20_POWER_ON_DELAY_MS   100   
+#define DHT20_MEASURE_DELAY_MS    80    
 #define DHT20_STATUS_CALIBRATED   0x18
 
 static i2c_master_dev_handle_t s_dht20_handle = NULL;
@@ -48,8 +48,7 @@ static esp_err_t dht20_reset_register(uint8_t reg) {
     return i2c_master_transmit(s_dht20_handle, wr, sizeof(wr), DHT20_I2C_TIMEOUT_MS);
 }
 
-/* Datasheet start-up check: re-initialise registers if the sensor is not calibrated.
- * Used at boot and again after the sensor comes back (hot-plug). */
+
 static esp_err_t dht20_check_and_init(void) {
     uint8_t status = 0;
     esp_err_t err = i2c_master_receive(s_dht20_handle, &status, 1, DHT20_I2C_TIMEOUT_MS);
@@ -88,10 +87,9 @@ static esp_err_t dht20_measure(float *temp, float *hum) {
 }
 
 static TickType_t sampling_period_ticks(void) {
-    return pdMS_TO_TICKS(config_get_sampling_period() * 1000u);   /* read every time: no local copy */
+    return pdMS_TO_TICKS(config_get_sampling_period() * 1000u);   
 }
 
-/* Runs in the event loop task: only signals the sensor task (no data). */
 static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
     if (s_task_handle) {
@@ -99,8 +97,6 @@ static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void
     }
 }
 
-/* Blocks until next_sample; a config change re-plans it from the last sample time,
- * so a shorter period takes effect at once instead of after the old period. */
 static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample) {
     for (;;) {
         int32_t remaining = (int32_t)(*next_sample - xTaskGetTickCount());
@@ -118,40 +114,37 @@ static void sensor_task(void *arg) {
 
     bool had_error = false;
     TickType_t last_sample = xTaskGetTickCount();
-    TickType_t next_sample = last_sample;             /* first sample right away */
+    TickType_t next_sample = last_sample;             
 
     for (;;) {
         wait_for_next_sample(&next_sample, last_sample);
-        last_sample = next_sample;                     /* drift-free schedule */
+        last_sample = next_sample;                     
 
         sensor_sample_t sample = {
             .format_version = SENSOR_DATA_FORMAT_VERSION,
             .uptime_ms = esp_timer_get_time() / 1000,
             .utc_ms = 0,
-            .seq = seq_counter_next(),                 /* monotonic across reboots (RF4') */
+            .seq = seq_counter_next(),                
             .flags = 0,
         };
 
-        /* UTC only once SNTP has synchronised the clock (RF4') */
         if (timesync_get_utc_ms(&sample.utc_ms)) {
             sample.flags |= SAMPLE_FLAG_TIME_VALID;
         }
 
-        /* The sensor may have been reconnected (or was missing at boot): re-check it (RF1) */
         if (had_error) {
             dht20_check_and_init();
         }
 
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
-            sample.flags |= SAMPLE_FLAG_VALID;         /* |= keeps TIME_VALID */
+            sample.flags |= SAMPLE_FLAG_VALID;         
             if (had_error) {
                 had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_INFO, OPLOG_SENSOR_RECOVERED, "DHT20 sensor recovered");
             }
         } else {
-            /* flags not touched: VALID stays 0, TIME_VALID is kept */
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
             if (!had_error) {
@@ -173,7 +166,6 @@ static void sensor_task(void *arg) {
                      (long long)sample.utc_ms, sample.flags);
         }
 
-        /* Never blocks (RNF1): if the buffer is full the new sample is dropped (ADR 0001) */
         size_t sent = xMessageBufferSend(s_msg_buffer, &sample, sizeof(sample), 0);
         if (sent != sizeof(sample)) {
             ESP_LOGW(TAG, "Message Buffer full, dropping seq %lu", (unsigned long)sample.seq);
@@ -210,7 +202,6 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
 
     vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
     if (dht20_check_and_init() != ESP_OK) {
-        /* Not fatal: the task keeps sampling and recovers when the sensor appears */
         ESP_LOGW(TAG, "DHT20 not ready at boot: the task will retry");
         system_status_set(SYS_STATUS_SENSOR_ERROR);
     }
@@ -221,7 +212,6 @@ esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
     if (msg_buffer == NULL) return ESP_ERR_INVALID_ARG;
     s_msg_buffer = msg_buffer;
 
-    /* Resume the sequence number from NVS before the first sample (RF4') */
     uint32_t first_seq = 0;
     esp_err_t err = seq_counter_init(&first_seq);
     if (err != ESP_OK) {
@@ -235,6 +225,5 @@ esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
     if (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 6, &s_task_handle) != pdPASS) {
         return ESP_FAIL;
     }
-    /* A configuration change wakes the task so a new period applies at once (RF1, ADR 0011) */
     return esp_event_handler_register(CONFIG_EVENT, CONFIG_EVENT_CHANGED, on_config_changed, NULL);
 }

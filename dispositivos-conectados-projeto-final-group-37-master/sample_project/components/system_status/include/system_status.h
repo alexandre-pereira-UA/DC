@@ -29,16 +29,16 @@ void      system_status_clear(uint32_t bits);
 uint32_t  system_status_get(void);
 
 /**
- * @brief Registers a task to be woken (task notification, signal only) whenever
- *        any bit actually changes. The task then reads the state with system_status_get().
+ * @brief Regista uma tarefa para ser ativada (notificação de tarefa, apenas sinal) sempre que
+ *        algum bit sofrer uma alteração efetiva. A tarefa lê então o estado com a função system_status_get().
  */
 esp_err_t system_status_add_listener(TaskHandle_t task);
 
 /**
- * @brief Returns which of the bits in mask were set at least once since the last
- *        call, and clears that record. Lets a reader see short pulses it missed.
+ * @brief Devolve quais os bits da máscara que foram ativados pelo menos uma vez desde a última
+ *        chamada e apaga esse registo. Permite que um leitor detete impulsos curtos que tenha deixado escapar.
  */
 uint32_t  system_status_take_latched(uint32_t mask);
 
-/** @brief Like add_listener, but gives a binary semaphore (usable in a QueueSet). */
+/** @brief É semelhante ao add_listener, mas devolve um semáforo binário (utilizável num QueueSet). */
 esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore);

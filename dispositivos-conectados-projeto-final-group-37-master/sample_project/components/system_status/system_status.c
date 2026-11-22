@@ -6,8 +6,8 @@ static uint32_t s_latched_bits = 0;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 typedef struct {
-    TaskHandle_t task;            /* woken by task notification, or */
-    SemaphoreHandle_t semaphore;  /* given (binary semaphore) */
+    TaskHandle_t task;           
+    SemaphoreHandle_t semaphore;  
 } status_listener_t;
 
 static status_listener_t s_listeners[SYS_STATUS_MAX_LISTENERS];
@@ -55,7 +55,7 @@ void system_status_set(uint32_t bits) {
     s_latched_bits |= bits;
     taskEXIT_CRITICAL(&s_lock);
 
-    if ((before & bits) != bits) {          /* at least one bit really changed */
+    if ((before & bits) != bits) {         
         notify_listeners();
     }
 }

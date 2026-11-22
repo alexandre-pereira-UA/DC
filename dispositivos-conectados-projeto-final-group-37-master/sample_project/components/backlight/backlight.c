@@ -11,7 +11,6 @@
 
 static const char *TAG = "BACKLIGHT";
 
-/* PWM setup as in lab P1, section 4.4 */
 #define BACKLIGHT_LEDC_MODE        LEDC_LOW_SPEED_MODE
 #define BACKLIGHT_LEDC_TIMER       LEDC_TIMER_0
 #define BACKLIGHT_LEDC_CHANNEL     LEDC_CHANNEL_0
@@ -19,17 +18,15 @@ static const char *TAG = "BACKLIGHT";
 #define BACKLIGHT_LEDC_FREQ_HZ     5000
 #define BACKLIGHT_DUTY_MAX         ((1u << 13) - 1)
 
-/* ADC setup as in lab P1, section 4.5 */
 #define POT_ADC_ATTEN              ADC_ATTEN_DB_12
 #define POT_ADC_BITWIDTH           ADC_BITWIDTH_12
 #define POT_ADC_RAW_MAX            4095
-#define POT_SAMPLES_PER_READ       4        /* simple averaging against noise */
+#define POT_SAMPLES_PER_READ       4        
 
 static adc_oneshot_unit_handle_t s_adc_unit = NULL;
 static adc_channel_t s_adc_channel;
-static adc_cali_handle_t s_adc_cali = NULL;   /* NULL: basic linear calibration */
+static adc_cali_handle_t s_adc_cali = NULL;   
 
-/* Q13: ESP-IDF calibration scheme (curve fitting on the ESP32-C6) */
 static void calibration_init(adc_unit_t unit) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
     adc_cali_curve_fitting_config_t cali_cfg = {
@@ -47,7 +44,6 @@ static void calibration_init(adc_unit_t unit) {
     ESP_LOGW(TAG, "ADC calibration scheme unavailable: using basic linear calibration");
 }
 
-/* Returns the wiper voltage in mV, averaged over a few samples */
 static esp_err_t read_pot_mv(uint32_t full_scale_mv, int *out_mv) {
     int raw_sum = 0;
     for (int n = 0; n < POT_SAMPLES_PER_READ; n++) {
@@ -61,12 +57,10 @@ static esp_err_t read_pot_mv(uint32_t full_scale_mv, int *out_mv) {
     if (s_adc_cali != NULL) {
         return adc_cali_raw_to_voltage(s_adc_cali, raw_avg, out_mv);
     }
-    /* Q12: basic linear calibration (raw -> mV with the configured full scale) */
     *out_mv = (int)(((int64_t)raw_avg * full_scale_mv) / POT_ADC_RAW_MAX);
     return ESP_OK;
 }
 
-/* Maps the wiper voltage to a duty between min_duty_pct and 100 % */
 static uint32_t duty_from_mv(int mv, const backlight_config_t *cfg) {
     if (mv < 0) mv = 0;
     if ((uint32_t)mv > cfg->pot_full_scale_mv) mv = (int)cfg->pot_full_scale_mv;
@@ -83,20 +77,17 @@ static void apply_duty(uint32_t duty) {
 static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
-    int filtered_mv = -1;                       /* exponential moving average of the pot voltage */
+    int filtered_mv = -1;                       
 
     for (;;) {
         backlight_config_t cfg;
-        config_get_backlight(&cfg);            /* read every cycle: no local copy of settings */
+        config_get_backlight(&cfg);           
 
         int mv = 0;
         if (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK) {
-            /* Filter: 1/4 of the new reading, 3/4 of the history. A Wi-Fi transmission
-             * makes the 3V3 rail (and the pot voltage) dip for a moment: the filter keeps
-             * that dip from changing the brightness, while turning the knob still does. */
+          
             filtered_mv = (filtered_mv < 0) ? mv : (filtered_mv * 3 + mv) / 4;
 
-            /* Hysteresis: only touch the PWM when the knob really moved */
             if (last_applied_mv < 0 || abs(filtered_mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
                 uint32_t duty = duty_from_mv(filtered_mv, &cfg);
                 apply_duty(duty);
@@ -110,7 +101,6 @@ static void backlight_task(void *arg) {
 }
 
 esp_err_t backlight_init(int pot_gpio, int lit_gpio) {
-    /* ADC: find unit/channel from the GPIO instead of hardcoding ADC_CHANNEL_0 */
     adc_unit_t unit;
     esp_err_t err = adc_oneshot_io_to_channel(pot_gpio, &unit, &s_adc_channel);
     if (err != ESP_OK) return err;
@@ -125,7 +115,6 @@ esp_err_t backlight_init(int pot_gpio, int lit_gpio) {
 
     calibration_init(unit);
 
-    /* PWM on the TFT backlight pin */
     ledc_timer_config_t timer_cfg = {
         .speed_mode = BACKLIGHT_LEDC_MODE,
         .timer_num = BACKLIGHT_LEDC_TIMER,
@@ -142,7 +131,7 @@ esp_err_t backlight_init(int pot_gpio, int lit_gpio) {
         .timer_sel = BACKLIGHT_LEDC_TIMER,
         .intr_type = LEDC_INTR_DISABLE,
         .gpio_num = lit_gpio,
-        .duty = BACKLIGHT_DUTY_MAX,            /* full brightness until the first reading */
+        .duty = BACKLIGHT_DUTY_MAX,            
         .hpoint = 0,
     };
     err = ledc_channel_config(&channel_cfg);

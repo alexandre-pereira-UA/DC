@@ -8,7 +8,7 @@
 static const char *TAG = "STATUS_LED";
 
 #define SELFTEST_STEP_MS   400
-#define TX_PULSE_MIN_MS    300   /* minimum time yellow stays visible (RF3) */
+#define TX_PULSE_MIN_MS    300   
 
 typedef enum {
     LED_STATE_NORMAL,
@@ -22,10 +22,10 @@ static led_strip_handle_t s_led_strip = NULL;
 static void led_show(led_state_t state) {
     if (!s_led_strip) return;
     switch (state) {
-        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, 0, 0, 35, 0);  break; /* green  */
-        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, 0, 40, 0, 0);  break; /* red    */
-        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, 0, 35, 30, 0); break; /* yellow */
-        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, 0, 0, 0, 45);  break; /* blue   */
+        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, 0, 0, 35, 0);  break; // Sporting //
+        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, 0, 40, 0, 0);  break; // Vermelho //
+        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, 0, 35, 30, 0); break; // Amarelo //
+        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, 0, 0, 0, 45);  break; // Azul   //
     }
     led_strip_refresh(s_led_strip);
 }
@@ -64,7 +64,6 @@ void status_led_selftest(void) {
     led_show(LED_STATE_NORMAL);
 }
 
-/* Priority (ADR 0006): provisioning > any error > transmission > normal */
 static led_state_t state_from_bits(uint32_t bits) {
     if (bits & SYS_STATUS_PROVISIONING) return LED_STATE_PROVISIONING;
     if (bits & SYS_STATUS_ANY_ERROR)    return LED_STATE_ERROR;
@@ -81,7 +80,6 @@ static void led_task(void *arg) {
     TickType_t tx_pulse_end = 0;
 
     for (;;) {
-        /* Sleep until a status bit changes; wake early only to end a yellow pulse. */
         TickType_t wait_ticks = portMAX_DELAY;
         if (tx_pulse_active) {
             int32_t remaining = (int32_t)(tx_pulse_end - xTaskGetTickCount());
@@ -91,7 +89,6 @@ static void led_task(void *arg) {
 
         uint32_t bits = system_status_get();
 
-        /* A transmission may have started and ended before this task ran. */
         if (system_status_take_latched(SYS_STATUS_TX_ACTIVE)) {
             tx_pulse_active = true;
             tx_pulse_end = xTaskGetTickCount() + pdMS_TO_TICKS(TX_PULSE_MIN_MS);

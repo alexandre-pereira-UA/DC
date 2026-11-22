@@ -11,7 +11,7 @@
 
 static const char *TAG = "TIMESYNC";
 
-static char s_ntp_server[64];          /* SNTP keeps a pointer: must stay valid */
+static char s_ntp_server[64];          
 static volatile bool s_synced = false;
 static bool s_started = false;
 
@@ -21,13 +21,11 @@ static int64_t now_utc_ms(void) {
     return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
 }
 
-/* Called by the SNTP client on every successful synchronisation (first one and periodic re-syncs) */
 static void on_time_synced(struct timeval *tv) {
     (void)tv;
     s_synced = true;
     system_status_set(SYS_STATUS_TIME_SYNCED);
 
-    /* The uptime <-> UTC pair lets readings taken before this point be dated afterwards (RF4') */
     char msg[64];
     snprintf(msg, sizeof(msg), "SNTP sync uptime=%lld utc=%lld",
              (long long)(esp_timer_get_time() / 1000), (long long)now_utc_ms());
@@ -37,7 +35,7 @@ static void on_time_synced(struct timeval *tv) {
 
 static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
-    if (s_started) return;                       /* lwIP SNTP keeps re-syncing by itself */
+    if (s_started) return;                       
 
     config_get_ntp_server(s_ntp_server, sizeof(s_ntp_server));
     esp_sntp_config_t sntp_cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(s_ntp_server);

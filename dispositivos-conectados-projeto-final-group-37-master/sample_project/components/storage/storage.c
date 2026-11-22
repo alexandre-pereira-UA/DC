@@ -16,9 +16,9 @@
 static const char *TAG = "STORAGE";
 
 #define MIN_FREE_SPACE_MB          5
-#define FREE_SPACE_CHECK_EVERY     30      /* samples between free-space checks */
-#define AUDIT_LOG_FORMAT_VERSION   2       /* v2: adds the utc_ms column */
-#define SD_RETRY_PERIOD_MS         3000    /* remount attempt period while the card is missing */
+#define FREE_SPACE_CHECK_EVERY     30      
+#define AUDIT_LOG_FORMAT_VERSION   2       
+#define SD_RETRY_PERIOD_MS         3000    
 
 #define AUDIT_HEADER    "format_version,uptime_ms,utc_ms,level,code,message\n"
 #define AUDIT_OLD_PATH  "/sdcard/audit_v1.log"
@@ -29,10 +29,10 @@ static volatile bool s_card_ok = false;
 static SemaphoreHandle_t s_spi_mutex = NULL;
 static QueueHandle_t s_sample_queue = NULL;
 static QueueHandle_t s_log_queue = NULL;
-static QueueSetHandle_t s_input_set = NULL;      /* samples + log entries (RNF1) */
-static TaskHandle_t s_pending_listener = NULL;   /* notified after each stored record */
+static QueueSetHandle_t s_input_set = NULL;      
+static TaskHandle_t s_pending_listener = NULL;  
 
-/* State used only by storage_task */
+
 static uint32_t s_free_mb = 1000;
 static uint32_t s_lost_samples = 0;
 static uint32_t s_lost_log_entries = 0;
@@ -80,7 +80,6 @@ static bool append_line(const char *path, const char *line) {
     return ok;
 }
 
-/* audit.log with the v2 header; a v1 file is kept as audit_v1.log instead of mixing formats */
 static bool ensure_audit_log(void) {
     FILE *f = fopen(LOG_FILE_PATH, "r");
     if (f) {
@@ -97,7 +96,6 @@ static bool ensure_audit_log(void) {
     return (fclose(f) == 0) && ok;
 }
 
-/* Called with the SPI mutex held */
 static bool prepare_card(void) {
     if (!ensure_audit_log()) return false;
     if (squeue_open() != ESP_OK) {
@@ -132,7 +130,7 @@ static void log_queue_state(void) {
 
 static void notify_if_pending(void) {
     if (s_pending_listener && squeue_pending() > 0) {
-        xTaskNotifyGive(s_pending_listener);      /* signal only, no data */
+        xTaskNotifyGive(s_pending_listener);      
     }
 }
 
@@ -183,7 +181,6 @@ static void handle_log_entry(const oplog_entry_t *entry) {
     }
 }
 
-/* Makes room by deleting only fully acknowledged segments (RF17: pending data is never deleted) */
 static bool ensure_free_space(void) {
     if (s_free_mb >= MIN_FREE_SPACE_MB) return true;
     size_t deleted = 0;
@@ -230,7 +227,7 @@ static void handle_sample(const sensor_sample_t *sample) {
     if (err == ESP_OK) {
         ESP_LOGD(TAG, "Stored seq %lu (%lu pending)", (unsigned long)sample->seq,
                  (unsigned long)squeue_pending());
-        if (s_pending_listener) xTaskNotifyGive(s_pending_listener);   /* signal only */
+        if (s_pending_listener) xTaskNotifyGive(s_pending_listener);   
     } else {
         s_lost_samples++;
         card_lost();
@@ -240,7 +237,6 @@ static void handle_sample(const sensor_sample_t *sample) {
 static void storage_task(void *pvParameters) {
     (void)pvParameters;
 
-    /* Card mounted by storage_mount_sd(): create/repair files and open the queue */
     if (s_card != NULL && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         s_card_ok = prepare_card();
         xSemaphoreGive(s_spi_mutex);
@@ -250,7 +246,7 @@ static void storage_task(void *pvParameters) {
         refresh_free_space();
         ESP_LOGI(TAG, "microSD ready: %lu MB free", (unsigned long)s_free_mb);
         log_queue_state();
-        notify_if_pending();              /* records left from before a reboot */
+        notify_if_pending();              
     } else {
         system_status_set(SYS_STATUS_SD_ERROR);
     }
@@ -258,7 +254,6 @@ static void storage_task(void *pvParameters) {
     TickType_t next_retry = xTaskGetTickCount() + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
 
     for (;;) {
-        /* Card present: sleep until there is work. Card missing: also wake to retry the mount. */
         TickType_t timeout = portMAX_DELAY;
         if (!s_card_ok) {
             int32_t remaining = (int32_t)(next_retry - xTaskGetTickCount());
@@ -310,7 +305,6 @@ esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue
     s_input_set = xQueueCreateSet(uxQueueSpacesAvailable(sample_queue) + log_len);
     if (s_input_set == NULL) return ESP_ERR_NO_MEM;
 
-    /* A queue must be empty to join a set: park boot-time log entries, then re-send them */
     UBaseType_t parked = uxQueueMessagesWaiting(log_queue);
     oplog_entry_t *boot_entries = parked ? malloc(parked * sizeof(oplog_entry_t)) : NULL;
     if (parked && !boot_entries) return ESP_ERR_NO_MEM;
@@ -323,8 +317,6 @@ esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue
 
     return (xTaskCreate(storage_task, "storage_task", 6144, NULL, 5, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }
-
-/* ---- Persistent delivery queue API (called from other tasks, e.g. telemetry) ---- */
 
 esp_err_t storage_set_pending_listener(TaskHandle_t task) {
     s_pending_listener = task;

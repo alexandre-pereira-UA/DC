@@ -1,11 +1,11 @@
 #pragma once
 #include "esp_err.h"
 
-/** @brief Configures the WS2812 RGB LED (RMT) and shows the normal state. */
+/** @brief Configura o LED RGB WS2812 (RMT) e apresenta o estado normal. */
 esp_err_t status_led_init(int gpio_num);
 
-/** @brief Boot self-test: green, yellow, blue, red (~1.6 s), then back to normal. */
+/** @brief Autoteste de arranque: verde, amarelo, azul, vermelho (~1,6 s), depois volta ao normal. */
 void status_led_selftest(void);
 
-/** @brief Starts the task that mirrors system_status on the LED. */
+/** @brief Inicia a tarefa que espelha o «system_status» no LED. */
 esp_err_t status_led_start_task(void);

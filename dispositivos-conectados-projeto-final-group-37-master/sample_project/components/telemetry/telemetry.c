@@ -17,7 +17,7 @@
 
 static const char *TAG = "TELEMETRY";
 
-#define STORE_FORWARD_CAPACITY  30   /* RAM backlog: replaced by the SD queue in RF17 */
+#define STORE_FORWARD_CAPACITY  30   
 
 static esp_mqtt_client_handle_t s_mqtt_client = NULL;
 static sensor_sample_t s_ring[STORE_FORWARD_CAPACITY];
@@ -33,7 +33,6 @@ static void ring_push(const sensor_sample_t *s) {
         s_head = (s_head + 1) % STORE_FORWARD_CAPACITY;
         s_count--;
         if (++s_dropped == 1 || (s_dropped % 100) == 0) {
-            /* CHANGED: 3002 -> named code */
             oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_BACKLOG_FULL, "Telemetry backlog full, oldest dropped");
         }
     }
@@ -41,13 +40,11 @@ static void ring_push(const sensor_sample_t *s) {
     s_count++;
 }
 
-/* UTC in ISO 8601 with milliseconds, e.g. "2026-11-22T17:56:17.518Z" (24 chars).
- * Same format as the "utc" column of the SD queue segments (ADR 0013). */
+
 static void utc_to_iso(int64_t utc_ms, char out[25]) {
     time_t secs = (time_t)(utc_ms / 1000);
     struct tm tm;
     gmtime_r(&secs, &tm);
-    /* unsigned modulo bounds every field, so -Werror=format-truncation is satisfied */
     snprintf(out, 25, "%04u-%02u-%02uT%02u:%02u:%02u.%03uZ",
              (unsigned)(tm.tm_year + 1900) % 10000u, (unsigned)(tm.tm_mon + 1) % 100u,
              (unsigned)tm.tm_mday % 100u, (unsigned)tm.tm_hour % 100u, (unsigned)tm.tm_min % 100u,
@@ -58,25 +55,17 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
 
-    /* Now 2: tells the server the message layout changed */
     cJSON_AddNumberToObject(root, "format_version", sample->format_version);
     cJSON_AddNumberToObject(root, "node_id", config_get_node_id());
 
-    /* CHANGED: "counter" -> "seq". Monotonic across reboots: the server uses it to spot
-     * duplicates and gaps once records are re-sent from the SD queue (RF17). */
     cJSON_AddNumberToObject(root, "seq", sample->seq);
 
-    /* CHANGED: "timestamp_ms" -> "uptime_ms" (same meaning: ms since boot) */
     cJSON_AddNumberToObject(root, "uptime_ms", (double)sample->uptime_ms);
 
-    /* NEW: UTC only when the clock was synchronised by SNTP (RF4').
-     * Omitted otherwise, so a 0 is never mistaken for 1970-01-01.
-     * cJSON stores numbers as double: ms since 1970 (~1.8e12) is far below 2^53,
-     * so the value is exact and is printed as an integer. */
+  
     if (sample->flags & SAMPLE_FLAG_TIME_VALID) {
         cJSON_AddNumberToObject(root, "utc_ms", (double)sample->utc_ms);
 
-        /* NEW: same instant, human-readable (RF4'): the program uses utc_ms, a person reads utc */
         char utc_iso[25];
         utc_to_iso(sample->utc_ms, utc_iso);
         cJSON_AddStringToObject(root, "utc", utc_iso);
@@ -91,7 +80,7 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
 
     char *json_str = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    return json_str;                      /* caller frees it */
+    return json_str;                      
 }
 
 static bool publish_sample(const sensor_sample_t *sample) {
@@ -110,7 +99,6 @@ static bool publish_sample(const sensor_sample_t *sample) {
         system_status_clear(SYS_STATUS_TX_ACTIVE);
         return false;
     }
-    /* CHANGED: sample->counter -> sample->seq */
     ESP_LOGI(TAG, "Published seq %lu to '%s'", (unsigned long)sample->seq, topic);
     return true;
 }
@@ -123,7 +111,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             s_broker_connected = true;
             system_status_set(SYS_STATUS_SERVER_UP);
             ESP_LOGI(TAG, "Connected to telemetry broker");
-            /* CHANGED: 3000 -> named code */
             oplog_log(OPLOG_LEVEL_INFO, OPLOG_TELEMETRY_CONNECTED, "Telemetry server connected");
             break;
 
@@ -135,7 +122,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             s_broker_connected = false;
             system_status_clear(SYS_STATUS_SERVER_UP | SYS_STATUS_TX_ACTIVE);
             ESP_LOGW(TAG, "Disconnected from telemetry broker");
-            /* CHANGED: 3001 -> named code */
             oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_DISCONNECTED, "Telemetry server disconnected");
             break;
 
@@ -153,7 +139,6 @@ static void telemetry_task(void *arg) {
     (void)arg;
     sensor_sample_t sample;
     for (;;) {
-        /* Still waits with a 500 ms timeout: rewritten for RF5'/RF17 (notification from storage) */
         if (xQueueReceive(s_sample_queue, &sample, pdMS_TO_TICKS(500)) == pdTRUE) {
             ring_push(&sample);
         }
@@ -187,7 +172,7 @@ esp_err_t telemetry_start(QueueHandle_t sample_queue) {
     }
 
     esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.uri = uri,           /* the client copies the string */
+        .broker.address.uri = uri,          
         .network.reconnect_timeout_ms = 5000,
     };
     s_mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
