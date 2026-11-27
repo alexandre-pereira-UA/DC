@@ -17,29 +17,27 @@ static const char *TAG = "BLE_CFG";
 #define PASS_MAX_LEN        64
 #define URI_MAX_LEN         127
 #define CMD_QUEUE_LEN       4
-#define CMD_APPLY_NETWORK   0x01      /* value written to the command characteristic */
+#define CMD_APPLY_NETWORK   0x01      
 
-/* Characteristic index = last byte of the first UUID group: E0C0DE01, E0C0DE02, ... */
+
 enum {
-    CHR_PERIOD  = 1,   /* [ver][uint16 LE] seconds, read/write */
-    CHR_SSID    = 2,   /* [ver][text <= 32], read/write */
-    CHR_PASS    = 3,   /* [ver][text <= 64], write only (RNF6) */
-    CHR_URI     = 4,   /* [ver][text <= 127], read/write */
-    CHR_COMMAND = 5,   /* [ver][cmd], write only: 0x01 = apply staged network config */
-    CHR_STATUS  = 6,   /* [ver][state][last apply result], read + notify */
+    CHR_PERIOD  = 1,   
+    CHR_SSID    = 2,   
+    CHR_PASS    = 3,   
+    CHR_URI     = 4,   
+    CHR_COMMAND = 5,   
+    CHR_STATUS  = 6,   
     CHR_COUNT   = 6
 };
 
-/* Provisioning state reported in CHR_STATUS */
 enum {
-    PROV_STATE_CONNECTED  = 0,   /* valid network config and Wi-Fi up */
-    PROV_STATE_WAITING    = 1,   /* provisioning: no valid network config yet */
-    PROV_STATE_CONNECTING = 2,   /* new config applied, waiting for an IP address */
-    PROV_STATE_FAILED     = 3,   /* provisioning again: the AP rejected the credentials */
-    PROV_STATE_OFFLINE    = 4,   /* valid config, AP not reachable (keeps retrying, RNF2) */
+    PROV_STATE_CONNECTED  = 0,  
+    PROV_STATE_WAITING    = 1,  
+    PROV_STATE_CONNECTING = 2,   
+    PROV_STATE_FAILED     = 3,  
+    PROV_STATE_OFFLINE    = 4,   
 };
 
-/* Result of the last apply command, also in CHR_STATUS */
 enum { APPLY_NONE = 0, APPLY_OK = 1, APPLY_INVALID = 2, APPLY_STORAGE_ERROR = 3 };
 
 typedef enum { CMD_SET_PERIOD, CMD_APPLY } ble_config_cmd_type_t;
@@ -50,11 +48,10 @@ typedef struct {
 
 static bool s_service_ok = false;
 static ble_uuid128_t s_svc_uuid;
-static ble_uuid128_t s_chr_uuid[CHR_COUNT + 1];          /* index 1..6 used */
+static ble_uuid128_t s_chr_uuid[CHR_COUNT + 1];          
 static uint16_t s_status_handle = 0;
 static QueueHandle_t s_cmd_queue = NULL;
 
-/* Network values written by the phone wait here until the apply command (no half-applied config) */
 static SemaphoreHandle_t s_stage_mutex = NULL;
 static char s_staged_ssid[SSID_MAX_LEN + 1];
 static char s_staged_pass[PASS_MAX_LEN + 1];
@@ -62,9 +59,7 @@ static char s_staged_uri[URI_MAX_LEN + 1];
 static bool s_has_ssid, s_has_pass, s_has_uri;
 static volatile uint8_t s_last_apply = APPLY_NONE;
 
-/* ---------- UUIDs from the configuration (no hardcoded node id) ---------- */
 
-/* "E0C0DE00-0000-4000-8000-00000000040C" -> 16 bytes little-endian (NimBLE order) */
 static bool parse_uuid_le(const char *text, uint8_t out_le[16]) {
     uint8_t be[16];
     int nibbles = 0;
@@ -84,10 +79,9 @@ static bool parse_uuid_le(const char *text, uint8_t out_le[16]) {
 static void make_uuid(ble_uuid128_t *uuid, const uint8_t base_le[16], uint8_t index) {
     uuid->u.type = BLE_UUID_TYPE_128;
     memcpy(uuid->value, base_le, 16);
-    uuid->value[12] = index;           /* first group E0C0DE00 -> E0C0DE0<index> */
+    uuid->value[12] = index;           
 }
 
-/* ---------- helpers ---------- */
 
 static uint8_t provisioning_state(void) {
     uint32_t bits = system_status_get();
@@ -104,7 +98,6 @@ static int append_versioned_text(struct os_mbuf *om, const char *text) {
     return os_mbuf_append(om, text, strlen(text)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-/* Copies a write into buf; checks length bounds and the format-version byte */
 static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t min_len,
                             uint16_t max_len, uint16_t *out_len) {
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);       /* whole value, not only the first mbuf */
@@ -116,7 +109,7 @@ static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uin
 
 static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *buf, uint16_t len) {
     xSemaphoreTake(s_stage_mutex, portMAX_DELAY);
-    memcpy(dest, buf + 1, len - 1);                 /* skip the version byte; values are not NUL-terminated */
+    memcpy(dest, buf + 1, len - 1);                 
     dest[len - 1] = '\0';
     *flag = true;
     xSemaphoreGive(s_stage_mutex);
@@ -124,13 +117,12 @@ static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *b
     return 0;
 }
 
-/* ---------- GATT access (runs in the NimBLE host task: must be quick, no SD access) ---------- */
 
 static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                             struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)conn_handle; (void)attr_handle;
     int chr = (int)(intptr_t)arg;
-    uint8_t buf[1 + URI_MAX_LEN + 1];   /* +1: room for a terminating NUL */
+    uint8_t buf[1 + URI_MAX_LEN + 1];   
     uint16_t len = 0;
     int rc;
 
@@ -157,7 +149,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 return os_mbuf_append(ctxt->om, value, sizeof(value)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
             }
             default:
-                return BLE_ATT_ERR_READ_NOT_PERMITTED;   /* password and command are write-only */
+                return BLE_ATT_ERR_READ_NOT_PERMITTED;  
         }
     }
 
@@ -179,9 +171,8 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
         case CHR_PASS:
             rc = read_write_value(ctxt, buf, 1, 1 + PASS_MAX_LEN, &len);
             if (rc != 0) return rc;
-            /* WPA2 passwords have 8..63 characters; empty means an open network */
             if (len - 1 != 0 && (len - 1 < 8 || len - 1 > 63)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)(len - 1));   /* never the value (RNF6) */
+            ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)(len - 1));   
             rc = stage_text(s_staged_pass, sizeof(s_staged_pass), &s_has_pass, buf, len);
             memset(buf, 0, sizeof(buf));
             return rc;
@@ -195,7 +186,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
             rc = read_write_value(ctxt, buf, 2, 2, &len);
             if (rc != 0) return rc;
             if (buf[1] != CMD_APPLY_NETWORK) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            if (!s_has_ssid) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;   /* nothing to apply */
+            if (!s_has_ssid) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;  
             ble_config_cmd_t cmd = { .type = CMD_APPLY };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
@@ -204,8 +195,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
 }
 
-/* Security as in lab 6, question 10: configuration needs an encrypted, authenticated link;
- * the ESS service stays open. Read-only data also needs encryption (network details). */
+
 #define CFG_RW   (BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_WRITE | \
                   BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
 #define CFG_WO   (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
@@ -247,7 +237,6 @@ static const struct ble_gatt_svc_def s_config_svcs[] = {
     { 0 }
 };
 
-/* ---------- public (component-private) API ---------- */
 
 esp_err_t ble_config_init(void) {
     char base_text[40] = {0};
@@ -284,7 +273,7 @@ const ble_uuid128_t *ble_config_get_service_uuid(void) {
 
 void ble_config_notify_status(void) {
     if (s_status_handle != 0) {
-        ble_gatts_chr_updated(s_status_handle);   /* sent only to clients that subscribed */
+        ble_gatts_chr_updated(s_status_handle);   
     }
 }
 
@@ -293,12 +282,11 @@ void ble_config_process_next_cmd(void) {
     if (xQueueReceive(s_cmd_queue, &cmd, 0) != pdTRUE) return;
 
     if (cmd.type == CMD_SET_PERIOD) {
-        esp_err_t err = config_set_sampling_period(cmd.value);   /* persists + CONFIG_CHANGED */
+        esp_err_t err = config_set_sampling_period(cmd.value);   
         ESP_LOGI(TAG, "Period %u s via BLE: %s", cmd.value, esp_err_to_name(err));
         return;
     }
 
-    /* CMD_APPLY: copy the staged values, then release the mutex before the SD write */
     char ssid[SSID_MAX_LEN + 1], pass[PASS_MAX_LEN + 1], uri[URI_MAX_LEN + 1];
     bool has_pass, has_uri;
     xSemaphoreTake(s_stage_mutex, portMAX_DELAY);
@@ -310,7 +298,7 @@ void ble_config_process_next_cmd(void) {
     xSemaphoreGive(s_stage_mutex);
 
     esp_err_t err = config_set_network(ssid, has_pass ? pass : "", has_uri ? uri : NULL);
-    memset(pass, 0, sizeof(pass));                     /* do not leave the password on the stack */
+    memset(pass, 0, sizeof(pass));                    
 
     if (err == ESP_OK) {
         s_last_apply = APPLY_OK;

@@ -3,6 +3,7 @@
 
 static EventGroupHandle_t s_group = NULL;
 static uint32_t s_latched_bits = 0;
+static uint32_t s_pending = 0;          
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 typedef struct {
@@ -79,4 +80,21 @@ uint32_t system_status_take_latched(uint32_t mask) {
     s_latched_bits &= ~mask;
     taskEXIT_CRITICAL(&s_lock);
     return seen;
+}
+
+void system_status_set_pending(uint32_t count) {
+    taskENTER_CRITICAL(&s_lock);
+    bool changed = (s_pending != count);
+    s_pending = count;
+    taskEXIT_CRITICAL(&s_lock);
+    if (changed) {
+        notify_listeners();             
+    }
+}
+
+uint32_t system_status_get_pending(void) {
+    taskENTER_CRITICAL(&s_lock);
+    uint32_t count = s_pending;
+    taskEXIT_CRITICAL(&s_lock);
+    return count;
 }

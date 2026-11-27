@@ -13,8 +13,8 @@
 static const char *TAG = "BLE_TASK";
 
 static QueueHandle_t s_sample_queue = NULL;
-static SemaphoreHandle_t s_status_changed = NULL;   /* given by system_status (ADR 0006) */
-static QueueHandle_t s_cmd_queue = NULL;            /* commands from GATT writes (ble_config) */
+static SemaphoreHandle_t s_status_changed = NULL;  
+static QueueHandle_t s_cmd_queue = NULL;            
 
 static void handle_sample(const sensor_sample_t *sample) {
     bool valid = (sample->flags & SAMPLE_FLAG_VALID) != 0;
@@ -25,7 +25,6 @@ static void handle_sample(const sensor_sample_t *sample) {
     if (ble_gap_is_hum_subscribed())  ble_gatts_chr_updated(ble_ess_get_hum_handle());
 }
 
-/* Waits on a QueueSet: samples, status changes and configuration commands (RNF1) */
 static void ble_consumer_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     for (;;) {
@@ -35,9 +34,9 @@ static void ble_consumer_task(void *arg) {
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) handle_sample(&sample);
         } else if (ready == s_status_changed) {
             xSemaphoreTake(s_status_changed, 0);
-            ble_config_notify_status();                  /* provisioning state may have changed */
+            ble_config_notify_status();                  
         } else if (s_cmd_queue != NULL && ready == s_cmd_queue) {
-            ble_config_process_next_cmd();               /* SD write happens here, not in the host task */
+            ble_config_process_next_cmd();               
         }
     }
 }
@@ -46,13 +45,12 @@ esp_err_t ble_start(QueueHandle_t sample_queue) {
     if (sample_queue == NULL) return ESP_ERR_INVALID_ARG;
     s_sample_queue = sample_queue;
 
-    ble_gap_init_stack();                                /* registers ESS + config service */
-    s_cmd_queue = ble_config_get_cmd_queue();            /* NULL if the config service is disabled */
+    ble_gap_init_stack();                                
+    s_cmd_queue = ble_config_get_cmd_queue();           
 
     s_status_changed = xSemaphoreCreateBinary();
     if (s_status_changed == NULL) return ESP_ERR_NO_MEM;
 
-    /* Members must be empty when added: called before sample_hub_start() */
     UBaseType_t set_len = uxQueueSpacesAvailable(sample_queue) + 1;
     if (s_cmd_queue) set_len += uxQueueSpacesAvailable(s_cmd_queue);
     QueueSetHandle_t input_set = xQueueCreateSet(set_len);

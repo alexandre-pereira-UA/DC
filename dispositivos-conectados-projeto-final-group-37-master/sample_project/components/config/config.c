@@ -355,9 +355,9 @@ bool config_uri_is_supported(const char *uri) {
     if (uri == NULL) return false;
     size_t len = strlen(uri);
     if (len == 0 || len >= sizeof(s_cfg.telemetry_uri)) return false;
-    /* same schemes the telemetry client accepts; something must follow the scheme */
     if (strncmp(uri, "mqtt://", 7) == 0) return len > 7;
     if (strncmp(uri, "ws://", 5) == 0)   return len > 5;
+    if (strncmp(uri, "coap://", 7) == 0) return len > 7;
     return false;
 }
 
@@ -366,7 +366,7 @@ esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri
     size_t ssid_len = strlen(ssid);
     size_t pass_len = strlen(pass);
     if (ssid_len == 0 || ssid_len >= sizeof(s_cfg.wifi_ssid)) return ESP_ERR_INVALID_ARG;
-    if (pass_len != 0 && (pass_len < 8 || pass_len > 63)) return ESP_ERR_INVALID_ARG;   /* "" = open network */
+    if (pass_len != 0 && (pass_len < 8 || pass_len > 63)) return ESP_ERR_INVALID_ARG;   
     if (uri != NULL && !config_uri_is_supported(uri)) return ESP_ERR_INVALID_ARG;
 
     if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;

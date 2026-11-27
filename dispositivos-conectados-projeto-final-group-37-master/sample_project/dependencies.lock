@@ -9,6 +9,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.7.19~2
+  espressif/coap:
+    component_hash: d5d145e6b7755be1d4d9066fbced4eef2348e1d6cf8bf842e4f16e2bcbfcaf41
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 4.3.5~8
   espressif/led_strip:
     component_hash: 027f68f2b57b0dca1d68dff6cc1139d9093825aa808c2bc3ca42bb2ce530fce9
     dependencies:
@@ -35,8 +45,9 @@ dependencies:
     version: 6.1.0
 direct_dependencies:
 - espressif/cjson
+- espressif/coap
 - espressif/led_strip
 - espressif/mqtt
-manifest_hash: 17c9d1e83fddbc7c6cdc842db312e52c4c7913ddadf391357401b01ae6292b44
+manifest_hash: 6573aa2c62ef4873028d832bc3f71e9900a6976a85589ecc39cfb15d97195b79
 target: esp32c6
 version: 3.0.0

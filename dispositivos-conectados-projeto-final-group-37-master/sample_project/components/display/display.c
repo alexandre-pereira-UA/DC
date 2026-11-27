@@ -29,6 +29,8 @@ static const char *TAG = "DISPLAY";
 #define TEMP_Y          22
 #define HUM_Y           48
 #define TEXT2_H         16
+#define PENDING_Y       68      
+#define TEXT1_H         8
 
 #define SPI_WAIT_MS     1000
 
@@ -40,6 +42,7 @@ static SemaphoreHandle_t s_status_changed = NULL;
 
 static char s_shown_temp[24] = "";                  
 static char s_shown_hum[24] = "";
+static char s_shown_pending[24] = "";
 
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
@@ -269,7 +272,7 @@ static void update_band(int y, const char *text, uint16_t color, char *shown, si
     if (lcd_flush_rows(y, y + TEXT2_H - 1)) {
         snprintf(shown, shown_len, "%s", text);
     } else {
-        shown[0] = '\0';                            /* not on the panel: redraw on the next sample */
+        shown[0] = '\0';                            
     }
 }
 
@@ -302,6 +305,23 @@ static void main_show(const sensor_sample_t *sample, bool full) {
     update_band(HUM_Y, h, h_color, s_shown_hum, sizeof(s_shown_hum));
 }
 
+static void show_pending(void) {
+    char p[24];
+    if (system_status_get() & SYS_STATUS_SD_ERROR) {
+        snprintf(p, sizeof(p), "PENDING: --");                  
+    } else {
+        snprintf(p, sizeof(p), "PENDING: %lu", (unsigned long)system_status_get_pending());
+    }
+    if (strcmp(p, s_shown_pending) == 0) return;                 
+    fill_rect(0, PENDING_Y, LCD_WIDTH, TEXT1_H, COLOR_BLACK);
+    draw_string(8, PENDING_Y, p, COLOR_YELLOW, 1);
+    if (lcd_flush_rows(PENDING_Y, PENDING_Y + TEXT1_H - 1)) {
+        snprintf(s_shown_pending, sizeof(s_shown_pending), "%s", p);
+    } else {
+        s_shown_pending[0] = '\0';
+    }
+}
+
 
 static void display_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
@@ -323,6 +343,8 @@ static void display_task(void *arg) {
             bool sd_bad = (st & (SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL)) != 0;
             display_update_status(net, ble, sd, sd_bad);
         }
+
+            show_pending();
 
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
         if (ready == s_sample_queue) {

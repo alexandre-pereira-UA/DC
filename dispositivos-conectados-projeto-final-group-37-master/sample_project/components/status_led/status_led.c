@@ -83,7 +83,8 @@ static void led_task(void *arg) {
         TickType_t wait_ticks = portMAX_DELAY;
         if (tx_pulse_active) {
             int32_t remaining = (int32_t)(tx_pulse_end - xTaskGetTickCount());
-            wait_ticks = (remaining > 0) ? (TickType_t)remaining : 0;
+
+            if (remaining > 0) wait_ticks = (TickType_t)remaining;
         }
         ulTaskNotifyTake(pdTRUE, wait_ticks);
 
@@ -96,7 +97,7 @@ static void led_task(void *arg) {
         if (tx_pulse_active &&
             (int32_t)(xTaskGetTickCount() - tx_pulse_end) >= 0 &&
             !(bits & SYS_STATUS_TX_ACTIVE)) {
-            tx_pulse_active = false;
+            tx_pulse_active = false;           
         }
         if (tx_pulse_active) {
             bits |= SYS_STATUS_TX_ACTIVE;

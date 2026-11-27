@@ -136,7 +136,7 @@ esp_err_t wifi_manager_start(void) {
 
     if (!config_has_valid_wifi()) {
         ESP_LOGW(TAG, "No valid Wi-Fi credentials on SD card.");
-        ESP_LOGI(TAG, "Activating Provisioning mode (RF10).");
+        ESP_LOGI(TAG, "Activating Provisioning mode.");
         system_status_set(SYS_STATUS_PROVISIONING);
         oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_NO_CREDENTIALS, "No Wi-Fi credentials. Provisioning active");
         return ESP_OK;

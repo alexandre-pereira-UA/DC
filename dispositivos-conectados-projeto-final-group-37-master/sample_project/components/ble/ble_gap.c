@@ -17,7 +17,6 @@
 
 static const char *TAG = "BLE_GAP";
 
-/* NimBLE provides this function without a public header (same as the ESP-IDF examples) */
 void ble_store_config_init(void);
 
 static bool s_temp_subscribed = false;
@@ -75,14 +74,12 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             }
             break;
 
-        /* ---- Security Manager (lab 6, question 10, from the NimBLE_Security example) ---- */
 
         case BLE_GAP_EVENT_PASSKEY_ACTION:
             if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
                 struct ble_sm_io pkey = {0};
                 pkey.action = BLE_SM_IOACT_DISP;
-                pkey.passkey = esp_random() % 1000000;          /* 6-digit code */
-                /* Console only this week; shown on the TFT with RF9' (v2.0) */
+                pkey.passkey = esp_random() % 1000000;        
                 ESP_LOGI(TAG, "Pairing passkey: %06lu", (unsigned long)pkey.passkey);
                 int rc = ble_sm_inject_io(event->passkey.conn_handle, &pkey);
                 if (rc != 0) ESP_LOGE(TAG, "ble_sm_inject_io failed: rc=%d", rc);
@@ -98,7 +95,6 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             break;
 
         case BLE_GAP_EVENT_REPEAT_PAIRING: {
-            /* The phone lost its keys: forget the old bond and pair again */
             struct ble_gap_conn_desc desc;
             if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
                 ble_store_util_delete_peer(&desc.peer_id_addr);
@@ -126,13 +122,12 @@ static void start_advertising(void) {
     fields.name_len = strlen(dev_name);
     fields.name_is_complete = 1;
 
-    int rc = ble_gap_adv_set_fields(&fields);              /* 21 of 31 bytes */
+    int rc = ble_gap_adv_set_fields(&fields);              
     if (rc != 0) {
         ESP_LOGE(TAG, "Failed to set advertising fields; rc=%d", rc);
         return;
     }
 
-    /* The 128-bit configuration service UUID (18 bytes) does not fit: scan response */
     const ble_uuid128_t *cfg_uuid = ble_config_get_service_uuid();
     if (cfg_uuid != NULL) {
         struct ble_hs_adv_fields rsp;
@@ -180,11 +175,11 @@ void ble_gap_init_stack(void) {
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
 
-    /* Passkey Entry: the node only has a display; bonding and MITM protection (lab 6, Q10) */
+    
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_mitm = 1;
-    ble_hs_cfg.sm_sc = 1;                                   /* LE Secure Connections when the phone supports it */
+    ble_hs_cfg.sm_sc = 1;                                   
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
 
@@ -199,6 +194,6 @@ void ble_gap_init_stack(void) {
     snprintf(dev_name, sizeof(dev_name), "EcoNode-%u", config_get_node_id());
     ble_svc_gap_device_name_set(dev_name);
 
-    ble_store_config_init();                                 /* bonds kept in RAM (NVS: RF9', v2.0) */
+    ble_store_config_init();                                 
     nimble_port_freertos_init(nimble_host_task);
 }

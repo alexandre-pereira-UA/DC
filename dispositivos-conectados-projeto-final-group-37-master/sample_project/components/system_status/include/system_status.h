@@ -44,3 +44,7 @@ uint32_t  system_status_take_latched(uint32_t mask);
 
 /** @brief É semelhante ao add_listener, mas devolve um semáforo binário (utilizável num QueueSet). */
 esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore);
+
+/** @brief RF18: readings stored and not yet confirmed by the server (written by storage). */
+void      system_status_set_pending(uint32_t count);
+uint32_t  system_status_get_pending(void);

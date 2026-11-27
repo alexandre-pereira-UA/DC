@@ -40,6 +40,8 @@ static uint32_t s_sample_write_count = 0;
 static bool s_sd_full = false;
 static char s_line[192];
 
+static void publish_pending(void);
+
 esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     uint64_t total_bytes = 0, free_bytes = 0;
     esp_err_t ret = esp_vfs_fat_info(MOUNT_POINT, &total_bytes, &free_bytes);
@@ -102,6 +104,7 @@ static bool prepare_card(void) {
         ESP_LOGE(TAG, "Persistent queue could not be opened");
         return false;
     }
+    publish_pending();                  
     return true;
 }
 
@@ -132,6 +135,10 @@ static void notify_if_pending(void) {
     if (s_pending_listener && squeue_pending() > 0) {
         xTaskNotifyGive(s_pending_listener);      
     }
+}
+
+static void publish_pending(void) {
+    system_status_set_pending(squeue_pending());
 }
 
 static void try_remount(void) {
@@ -227,6 +234,7 @@ static void handle_sample(const sensor_sample_t *sample) {
     if (err == ESP_OK) {
         ESP_LOGD(TAG, "Stored seq %lu (%lu pending)", (unsigned long)sample->seq,
                  (unsigned long)squeue_pending());
+        publish_pending();
         if (s_pending_listener) xTaskNotifyGive(s_pending_listener);   
     } else {
         s_lost_samples++;
@@ -339,6 +347,9 @@ esp_err_t storage_ack_up_to(uint32_t seq) {
     size_t acked = 0;
     esp_err_t err = squeue_ack_up_to(seq, &acked);
     xSemaphoreGive(s_spi_mutex);
+    if (err == ESP_OK && acked > 0) {
+        publish_pending();              
+    }
     return err;
 }
 
