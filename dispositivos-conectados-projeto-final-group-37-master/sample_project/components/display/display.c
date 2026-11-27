@@ -30,6 +30,8 @@ static const char *TAG = "DISPLAY";
 #define HUM_Y           48
 #define TEXT2_H         16
 
+#define SPI_WAIT_MS     1000
+
 static spi_device_handle_t s_spi_dev = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
 static SemaphoreHandle_t s_spi_mutex = NULL;
@@ -97,16 +99,17 @@ static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
 }
 
 
-static void lcd_flush_rows(int y0, int y1) {
+static bool lcd_flush_rows(int y0, int y1) {
     if (y0 < 0) {
         y0 = 0;
     }
     if (y1 > LCD_HEIGHT - 1) {
         y1 = LCD_HEIGHT - 1;
     }
-    if (y0 > y1) return;
-    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
-        return;
+    if (y0 > y1) return true;
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(SPI_WAIT_MS)) != pdTRUE) {
+        ESP_LOGW(TAG, "SPI busy: rows %d-%d not sent", y0, y1);
+        return false;
     }
 
     lcd_set_window(0, (uint16_t)y0, LCD_WIDTH - 1, (uint16_t)y1);
@@ -120,6 +123,7 @@ static void lcd_flush_rows(int y0, int y1) {
     if (s_spi_mutex) {
         xSemaphoreGive(s_spi_mutex);
     }
+    return true;
 }
 
 static void lcd_flush(void) {
@@ -262,8 +266,11 @@ static void update_band(int y, const char *text, uint16_t color, char *shown, si
     if (strcmp(text, shown) == 0) return;
     fill_rect(0, y, LCD_WIDTH, TEXT2_H, COLOR_BLACK);
     draw_string(8, y, text, color, 2);
-    lcd_flush_rows(y, y + TEXT2_H - 1);
-    snprintf(shown, shown_len, "%s", text);
+    if (lcd_flush_rows(y, y + TEXT2_H - 1)) {
+        snprintf(shown, shown_len, "%s", text);
+    } else {
+        shown[0] = '\0';                            /* not on the panel: redraw on the next sample */
+    }
 }
 
 static void main_show(const sensor_sample_t *sample, bool full) {
@@ -286,12 +293,13 @@ static void main_show(const sensor_sample_t *sample, bool full) {
         clear_content();
         draw_string(8, TEMP_Y, t, COLOR_RED, 2);
         draw_string(8, HUM_Y, h, h_color, 2);
-        lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
-        snprintf(s_shown_temp, sizeof(s_shown_temp), "%s", t);
-        snprintf(s_shown_hum, sizeof(s_shown_hum), "%s", h);
-        update_band(TEMP_Y, t, COLOR_RED, s_shown_temp, sizeof(s_shown_temp));
-        update_band(HUM_Y, h, h_color, s_shown_hum, sizeof(s_shown_hum));
+        bool sent = lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
+        snprintf(s_shown_temp, sizeof(s_shown_temp), "%s", sent ? t : "");
+        snprintf(s_shown_hum, sizeof(s_shown_hum), "%s", sent ? h : "");
     }
+
+    update_band(TEMP_Y, t, COLOR_RED, s_shown_temp, sizeof(s_shown_temp));
+    update_band(HUM_Y, h, h_color, s_shown_hum, sizeof(s_shown_hum));
 }
 
 
