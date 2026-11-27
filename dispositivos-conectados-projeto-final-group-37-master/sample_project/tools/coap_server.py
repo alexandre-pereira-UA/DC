@@ -1,20 +1,4 @@
-"""
-Minimal CoAP test server for EcoNode (RF12, RF5' over CoAP). Python 3, standard library only.
 
-Answers every confirmable POST to /econode/1036/data with an ACK carrying 2.04 Changed
-(piggybacked response, RFC 7252 section 5.2.1). That ACK is what makes the board mark the
-record as delivered and move the cursor on the SD card.
-
-A CON retransmitted by the board (same Message ID, because our ACK was lost) gets the same
-ACK again without being counted twice (RFC 7252 section 4.5).
-
-    python coap_server.py            (listens on UDP 5683, all IPv4 interfaces)
-    python coap_server.py 5684       (another port)
-
-Board config.json: "telemetry_uri": "coap://<laptop IP>:5683"
-Windows firewall (PowerShell as administrator):
-    New-NetFirewallRule -DisplayName "CoAP EcoNode" -Direction Inbound -Protocol UDP -LocalPort 5683 -Action Allow
-"""
 import json
 import socket
 import sys
@@ -31,7 +15,6 @@ EXPECTED_PATH = ["econode", "1036", "data"]
 
 
 def parse(datagram):
-    """Returns (type, code, mid, token, uri_path, payload) or None if malformed."""
     if len(datagram) < 4 or datagram[0] >> 6 != 1:
         return None
     mtype = (datagram[0] >> 4) & 0x3
