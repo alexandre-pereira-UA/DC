@@ -10,7 +10,7 @@
 
 static const char *TAG = "BLE_CFG";
 
-/* Every value of this service starts with one format-version byte (project spec) */
+
 #define BLE_CONFIG_FORMAT_VERSION   1
 
 #define SSID_MAX_LEN        32
@@ -100,7 +100,7 @@ static int append_versioned_text(struct os_mbuf *om, const char *text) {
 
 static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t min_len,
                             uint16_t max_len, uint16_t *out_len) {
-    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);       /* whole value, not only the first mbuf */
+    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);       
     if (len < min_len || len > max_len) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     if (ble_hs_mbuf_to_flat(ctxt->om, buf, max_len, out_len) != 0) return BLE_ATT_ERR_UNLIKELY;
     if (buf[0] != BLE_CONFIG_FORMAT_VERSION) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;

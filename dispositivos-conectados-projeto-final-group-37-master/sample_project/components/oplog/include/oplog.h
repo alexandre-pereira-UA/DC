@@ -58,19 +58,19 @@ typedef struct {
 /** @brief Define a fila esvaziada pela `storage_task`. */
 esp_err_t oplog_init(QueueHandle_t log_queue);
 
-/** @brief se a fila estiver cheia, a entrada é descartada. */
+/** @brief Se a fila estiver cheia, a entrada é descartada. */
 void oplog_log(oplog_level_t level, oplog_code_t code, const char *msg);
 
-/** @brief Number of recent entries kept in RAM for the TFT log screen (more than the 5 shown). */
+/** @brief Número de entradas recentes mantidas na RAM para o ecrã de registo TFT (mais do que as 5 apresentadas). */
 #define OPLOG_RECENT_CAPACITY 8
 
 /**
- * @brief Copies up to `max` of the most recent entries, oldest first.
- * @return number of entries copied
+ * @brief Copia até `max` das entradas mais recentes, começando pela mais antiga.
+ * @return número de entradas copiadas
  */
 size_t oplog_get_recent(oplog_entry_t *out, size_t max);
 
-/** @brief Binary semaphore given on every new entry (one listener: the display). */
+/** @brief Semáforo binário libertado a cada nova entrada (um recetor: o ecrã). */
 void oplog_set_listener(SemaphoreHandle_t semaphore);
 
 #endif
