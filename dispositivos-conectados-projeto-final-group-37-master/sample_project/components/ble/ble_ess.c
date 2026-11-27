@@ -7,7 +7,6 @@
 #include "esp_log.h"
 #include <math.h>
 
-static const char *TAG = "BLE_ESS";
 
 #define GATT_ESS_SVC_UUID       0x181A
 #define GATT_CHR_TEMP_UUID      0x2A6E
