@@ -38,14 +38,14 @@ esp_err_t config_set_sampling_period(uint32_t period_sec);
 esp_err_t config_set_wifi(const char *ssid, const char *pass);
 esp_err_t config_save_to_sd(void);
 
-/** @brief true if the telemetry client accepts this URI (mqtt:// or ws://, fits in the config). */
+/** @brief verdadeiro se o cliente de telemetria aceitar este URI (mqtt:// ou ws://, cabe na configuração). */
 bool      config_uri_is_supported(const char *uri);
 
 /**
- * @brief Sets the network in one atomic save + one CONFIG_CHANGED (RF9/RF10).
- * @param ssid  1..32 characters
- * @param pass  "" for an open network, otherwise 8..63 characters (WPA2)
- * @param uri   new telemetry URI, or NULL to keep the current one
- * @return ESP_ERR_INVALID_ARG if a value is invalid (nothing is changed)
+ * @brief Configura a rede com uma única gravação atómica + um CONFIG_CHANGED (RF9/RF10).
+ * @param ssid  1..32 caracteres
+ * @param pass  "" para uma rede aberta; caso contrário, 8..63 caracteres (WPA2)
+ * @param uri   novo URI de telemetria, ou NULL para manter o atual
+ * @return ESP_ERR_INVALID_ARG se um valor for inválido (nada é alterado)
  */
 esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri);

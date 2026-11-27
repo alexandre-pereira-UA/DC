@@ -1,24 +1,26 @@
 #pragma once
-/* Private header of the ble component: proprietary configuration service (RF9) used for
- * field provisioning (RF10). Not in include/: only ble_gap.c and ble_task.c use it. */
+/* Cabeçalho privado do componente BLE: serviço de configuração proprietário (RF9) usado
+ * para o aprovisionamento no terreno (RF10). Não está em include/: apenas ble_gap.c e
+ * ble_task.c o utilizam. */
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "host/ble_uuid.h"
 
-/** @brief Builds the service UUIDs from config (ble_uuid_base), registers the GATT
- *         service and creates the command queue. Call before the NimBLE host starts. */
+/** @brief Constrói os UUIDs do serviço a partir da configuração (ble_uuid_base), regista
+ *         o serviço GATT e cria a fila de comandos. Chamar antes de iniciar o host NimBLE. */
 esp_err_t ble_config_init(void);
 
-/** @brief Queue of commands accepted by GATT writes; drained by ble_task (not by the
- *         NimBLE host task), so slow SD writes never block the BLE stack. */
+/** @brief Fila de comandos aceites pelas escritas GATT; processada por ble_task (não pela
+ *         tarefa do host NimBLE), para que escritas lentas no SD nunca bloqueiem a pilha BLE. */
 QueueHandle_t ble_config_get_cmd_queue(void);
 
-/** @brief Executes one queued command (period change or apply network). ble_task context. */
+/** @brief Executa um comando da fila (alteração do período ou aplicação da rede). No
+ *         contexto de ble_task. */
 void ble_config_process_next_cmd(void);
 
-/** @brief Notifies subscribed clients that the provisioning status changed. */
+/** @brief Notifica os clientes subscritos de que o estado do aprovisionamento mudou. */
 void ble_config_notify_status(void);
 
-/** @brief 128-bit service UUID for the scan response, or NULL if the service is disabled. */
+/** @brief UUID de 128 bits do serviço para a resposta ao scan, ou NULL se o serviço estiver desativado. */
 const ble_uuid128_t *ble_config_get_service_uuid(void);
