@@ -1,31 +1,43 @@
 #include "display.h"
 #include "board_pins.h"
-#include "freertos/queue.h"
 #include "sample_data.h"
 #include "system_status.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdbool.h>
 #include <ctype.h>
 
-
 static const char *TAG = "DISPLAY";
+
 #define LCD_WIDTH       160
 #define LCD_HEIGHT      80
-
-#define COL_OFFSET      1
+#define COL_OFFSET      1       
 #define ROW_OFFSET      26
+
+#define BAR_HEIGHT      15      
+#define CONTENT_Y0      16
+#define CONTENT_Y1      (LCD_HEIGHT - 1)
+#define COLOR_BAR_BG    0x0010
+
+#define TEMP_Y          22
+#define HUM_Y           48
+#define TEXT2_H         16
 
 static spi_device_handle_t s_spi_dev = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
 static SemaphoreHandle_t s_spi_mutex = NULL;
 static QueueHandle_t s_sample_queue = NULL;
 static SemaphoreHandle_t s_status_changed = NULL;
+
+static char s_shown_temp[24] = "";                  
+static char s_shown_hum[24] = "";
 
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
@@ -56,6 +68,7 @@ void display_set_spi_mutex(SemaphoreHandle_t mutex) {
     s_spi_mutex = mutex;
 }
 
+
 static void lcd_cmd(uint8_t cmd) {
     gpio_set_level(PIN_DC, 0);
     spi_transaction_t t = {
@@ -83,16 +96,24 @@ static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     lcd_cmd(0x2C);
 }
 
-static void lcd_flush(void) {
-    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
-        return; 
+
+static void lcd_flush_rows(int y0, int y1) {
+    if (y0 < 0) {
+        y0 = 0;
     }
-    
-    lcd_set_window(0, 0, LCD_WIDTH - 1, LCD_HEIGHT - 1);
+    if (y1 > LCD_HEIGHT - 1) {
+        y1 = LCD_HEIGHT - 1;
+    }
+    if (y0 > y1) return;
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return;
+    }
+
+    lcd_set_window(0, (uint16_t)y0, LCD_WIDTH - 1, (uint16_t)y1);
     gpio_set_level(PIN_DC, 1);
     spi_transaction_t t = {
-        .length = LCD_WIDTH * LCD_HEIGHT * 16,
-        .tx_buffer = s_framebuffer,
+        .length = (size_t)(y1 - y0 + 1) * LCD_WIDTH * 16,
+        .tx_buffer = &s_framebuffer[y0 * LCD_WIDTH],
     };
     spi_device_transmit(s_spi_dev, &t);
 
@@ -100,6 +121,11 @@ static void lcd_flush(void) {
         xSemaphoreGive(s_spi_mutex);
     }
 }
+
+static void lcd_flush(void) {
+    lcd_flush_rows(0, LCD_HEIGHT - 1);
+}
+
 
 static void draw_pixel(int x, int y, uint16_t color) {
     if (x < 0 || x >= LCD_WIDTH || y < 0 || y >= LCD_HEIGHT) return;
@@ -113,6 +139,7 @@ static void fill_rect(int x, int y, int w, int h, uint16_t color) {
         }
     }
 }
+
 
 static void draw_char(int x, int y, char c, uint16_t color, uint8_t scale) {
     c = toupper((unsigned char)c);
@@ -141,6 +168,10 @@ static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t s
     }
 }
 
+static void clear_content(void) {
+    fill_rect(0, CONTENT_Y0, LCD_WIDTH, LCD_HEIGHT - CONTENT_Y0, COLOR_BLACK);
+}
+
 
 esp_err_t display_init(void) {
     gpio_config_t io_conf = {
@@ -163,17 +194,17 @@ esp_err_t display_init(void) {
     esp_err_t ret = spi_bus_add_device(SPI2_HOST, &devcfg, &s_spi_dev);
     if (ret != ESP_OK) return ret;
 
-    lcd_cmd(0x01); vTaskDelay(pdMS_TO_TICKS(150)); 
-    lcd_cmd(0x11); vTaskDelay(pdMS_TO_TICKS(200)); 
-    
-    uint8_t colmod = 0x05; 
+    lcd_cmd(0x01); vTaskDelay(pdMS_TO_TICKS(150));
+    lcd_cmd(0x11); vTaskDelay(pdMS_TO_TICKS(200));
+
+    uint8_t colmod = 0x05;
     lcd_cmd(0x3A); lcd_data(&colmod, 1);
 
     uint8_t madctl = 0xA8;
     lcd_cmd(0x36); lcd_data(&madctl, 1);
 
     lcd_cmd(0x21);
-    lcd_cmd(0x29); vTaskDelay(pdMS_TO_TICKS(100)); 
+    lcd_cmd(0x29); vTaskDelay(pdMS_TO_TICKS(100));
 
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
     lcd_flush();
@@ -181,7 +212,6 @@ esp_err_t display_init(void) {
     ESP_LOGI(TAG, "Display subsystem ready.");
     return ESP_OK;
 }
-
 
 void display_show_boot_screen(uint16_t node_id, const char *topic_base, const char *uuid_base) {
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
@@ -211,11 +241,12 @@ void display_show_boot_screen(uint16_t node_id, const char *topic_base, const ch
     lcd_flush();
 }
 
+
 static void display_update_status(const char *net, const char *ble, const char *sd, bool sd_bad) {
-    fill_rect(0, 0, LCD_WIDTH, 14, 0x0010);
+    fill_rect(0, 0, LCD_WIDTH, 14, COLOR_BAR_BG);
 
     char bar[24];
-    snprintf(bar, sizeof(bar), "WIFI:%-3s BLE:%-3s", net, ble);        
+    snprintf(bar, sizeof(bar), "WIFI:%-3s BLE:%-3s", net, ble);
     draw_string(4, 3, bar, COLOR_CYAN, 1);
 
     char sd_txt[8];
@@ -223,34 +254,56 @@ static void display_update_status(const char *net, const char *ble, const char *
     draw_string(4 + 17 * 6, 3, sd_txt, sd_bad ? COLOR_RED : COLOR_GREEN, 1);
 
     fill_rect(0, 14, LCD_WIDTH, 1, COLOR_WHITE);
-    lcd_flush();
+    lcd_flush_rows(0, BAR_HEIGHT - 1);            
 }
 
-static void display_update_sensor_data(const sensor_sample_t *sample);   
 
-static void display_update_sensor_data(const sensor_sample_t *sample) {
-    fill_rect(0, 16, LCD_WIDTH, 64, COLOR_BLACK);
-    char buf[24];
+static void update_band(int y, const char *text, uint16_t color, char *shown, size_t shown_len) {
+    if (strcmp(text, shown) == 0) return;
+    fill_rect(0, y, LCD_WIDTH, TEXT2_H, COLOR_BLACK);
+    draw_string(8, y, text, color, 2);
+    lcd_flush_rows(y, y + TEXT2_H - 1);
+    snprintf(shown, shown_len, "%s", text);
+}
 
-    if (!(sample->flags & SAMPLE_FLAG_VALID)) {
-        draw_string(8, 22, "T: ERR", COLOR_RED, 2);
-        draw_string(8, 48, "H: ERR", COLOR_RED, 2);
+static void main_show(const sensor_sample_t *sample, bool full) {
+    char t[24], h[24];
+    uint16_t h_color = COLOR_GREEN;
+
+    if (sample == NULL) {
+        snprintf(t, sizeof(t), "T: --");
+        snprintf(h, sizeof(h), "H: --");
+    } else if (!(sample->flags & SAMPLE_FLAG_VALID)) {
+        snprintf(t, sizeof(t), "T: ERR");
+        snprintf(h, sizeof(h), "H: ERR");
+        h_color = COLOR_RED;
     } else {
-        snprintf(buf, sizeof(buf), "T: %.1f C", sample->temperature);
-        draw_string(8, 22, buf, COLOR_RED, 2);
-
-        snprintf(buf, sizeof(buf), "H: %.1f %%", sample->humidity);
-        draw_string(8, 48, buf, COLOR_GREEN, 2);
+        snprintf(t, sizeof(t), "T: %.1f C", sample->temperature);
+        snprintf(h, sizeof(h), "H: %.1f %%", sample->humidity);
     }
-    lcd_flush();
+
+    if (full) {                                     
+        clear_content();
+        draw_string(8, TEMP_Y, t, COLOR_RED, 2);
+        draw_string(8, HUM_Y, h, h_color, 2);
+        lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
+        snprintf(s_shown_temp, sizeof(s_shown_temp), "%s", t);
+        snprintf(s_shown_hum, sizeof(s_shown_hum), "%s", h);
+        update_band(TEMP_Y, t, COLOR_RED, s_shown_temp, sizeof(s_shown_temp));
+        update_band(HUM_Y, h, h_color, s_shown_hum, sizeof(s_shown_hum));
+    }
 }
+
 
 static void display_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
                           SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN |
                           SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL;
-    uint32_t shown_status = UINT32_MAX;              
+    uint32_t shown_status = UINT32_MAX;
+
+    fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);  
+    main_show(NULL, true);
 
     for (;;) {
         uint32_t st = system_status_get() & mask;
@@ -267,10 +320,10 @@ static void display_task(void *arg) {
         if (ready == s_sample_queue) {
             sensor_sample_t sample;
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {
-                display_update_sensor_data(&sample);
+                main_show(&sample, false);          
             }
         } else if (ready == s_status_changed) {
-            xSemaphoreTake(s_status_changed, 0);     
+            xSemaphoreTake(s_status_changed, 0);
         }
     }
 }

@@ -37,3 +37,15 @@ bool      config_has_valid_wifi(void);
 esp_err_t config_set_sampling_period(uint32_t period_sec);
 esp_err_t config_set_wifi(const char *ssid, const char *pass);
 esp_err_t config_save_to_sd(void);
+
+/** @brief true if the telemetry client accepts this URI (mqtt:// or ws://, fits in the config). */
+bool      config_uri_is_supported(const char *uri);
+
+/**
+ * @brief Sets the network in one atomic save + one CONFIG_CHANGED (RF9/RF10).
+ * @param ssid  1..32 characters
+ * @param pass  "" for an open network, otherwise 8..63 characters (WPA2)
+ * @param uri   new telemetry URI, or NULL to keep the current one
+ * @return ESP_ERR_INVALID_ARG if a value is invalid (nothing is changed)
+ */
+esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri);

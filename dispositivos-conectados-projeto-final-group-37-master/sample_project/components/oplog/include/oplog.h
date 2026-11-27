@@ -4,6 +4,8 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include <stddef.h>
 #include <stdint.h>
 
 typedef enum {
@@ -31,6 +33,11 @@ typedef enum {
     OPLOG_WIFI_CONNECTED        = 5000,
     OPLOG_WIFI_NO_CREDENTIALS   = 5001,
     OPLOG_WIFI_DISCONNECTED     = 5002,
+    OPLOG_WIFI_AUTH_FAILED      = 5003,
+    OPLOG_WIFI_PROVISIONING     = 5004,
+    OPLOG_WIFI_PROVISIONED      = 5005,
+    OPLOG_BLE_CONFIG_APPLIED    = 6000,
+    OPLOG_BLE_CONFIG_REJECTED   = 6001,
     OPLOG_CONFIG_CREATED        = 7000,
     OPLOG_CONFIG_INVALID_JSON   = 7001,
     OPLOG_CONFIG_BAD_VERSION    = 7002,
@@ -52,5 +59,17 @@ esp_err_t oplog_init(QueueHandle_t log_queue);
 
 /** @brief se a fila estiver cheia, a entrada é descartada. */
 void oplog_log(oplog_level_t level, oplog_code_t code, const char *msg);
+
+/** @brief Number of recent entries kept in RAM for the TFT log screen (more than the 5 shown). */
+#define OPLOG_RECENT_CAPACITY 8
+
+/**
+ * @brief Copies up to `max` of the most recent entries, oldest first.
+ * @return number of entries copied
+ */
+size_t oplog_get_recent(oplog_entry_t *out, size_t max);
+
+/** @brief Binary semaphore given on every new entry (one listener: the display). */
+void oplog_set_listener(SemaphoreHandle_t semaphore);
 
 #endif

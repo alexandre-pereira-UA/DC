@@ -350,3 +350,35 @@ esp_err_t config_set_wifi(const char *ssid, const char *pass) {
     notify_config_changed();
     return err;
 }
+
+bool config_uri_is_supported(const char *uri) {
+    if (uri == NULL) return false;
+    size_t len = strlen(uri);
+    if (len == 0 || len >= sizeof(s_cfg.telemetry_uri)) return false;
+    /* same schemes the telemetry client accepts; something must follow the scheme */
+    if (strncmp(uri, "mqtt://", 7) == 0) return len > 7;
+    if (strncmp(uri, "ws://", 5) == 0)   return len > 5;
+    return false;
+}
+
+esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri) {
+    if (!ssid || !pass) return ESP_ERR_INVALID_ARG;
+    size_t ssid_len = strlen(ssid);
+    size_t pass_len = strlen(pass);
+    if (ssid_len == 0 || ssid_len >= sizeof(s_cfg.wifi_ssid)) return ESP_ERR_INVALID_ARG;
+    if (pass_len != 0 && (pass_len < 8 || pass_len > 63)) return ESP_ERR_INVALID_ARG;   /* "" = open network */
+    if (uri != NULL && !config_uri_is_supported(uri)) return ESP_ERR_INVALID_ARG;
+
+    if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
+    copy_string(s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid), ssid);
+    copy_string(s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass), pass);
+    if (uri != NULL) {
+        copy_string(s_cfg.telemetry_uri, sizeof(s_cfg.telemetry_uri), uri);
+    }
+    char *json = build_json_locked();
+    xSemaphoreGive(s_cfg_mutex);
+
+    esp_err_t err = json ? persist_json(json) : ESP_ERR_NO_MEM;   
+    notify_config_changed();                                    
+    return err;
+}

@@ -21,3 +21,13 @@ Durante a transferência dos 25,6 KB de píxeis pelo controlador de hardware do 
 ## Consequências
 * **Positivas:** Liberta o CPU durante as transmissões gráficas, reduz a latência de agendamento de outras tarefas e diminui o consumo energético médio do microcontrolador (RF11).
 * **Negativas / Cuidados:** O *framebuffer* tem de estar alocado em memória interna compatível com DMA e alinhado a 32 bits, não podendo ser modificado durante uma transação em curso.
+
+## Atualização 2026-11-26: envio só das faixas que mudam (guião do TFT, Q4)
+O guião do TFT pede que se redesenhem apenas as zonas que mudam. Com o *framebuffer* completo, o ecrã já não piscava, mas cada amostra enviava os 25,6 KB, mesmo quando só mudava a temperatura.
+
+**Decisão:** a alternativa "atualização parcial", rejeitada na fase inicial, é adotada numa forma simples: por **faixas de linhas com a largura toda**. Numa imagem de 160 píxeis de largura, as linhas `y0..y1` ocupam memória contínua no *framebuffer*, por isso cada faixa continua a ser **uma só transação DMA** com `spi_device_transmit()`, sem cópias para outro buffer (`lcd_flush_rows()` em `display.c`). Não é preciso gerir retângulos arbitrários, que era a complexidade que tinha levado à rejeição.
+* Cada valor (temperatura, humidade) tem a sua faixa de 16 linhas e só é redesenhado e enviado se o texto mudou; o texto anterior é apagado pintando a faixa com a cor de fundo.
+* A barra de estado envia só as suas 15 linhas quando o `system_status` muda.
+* O ecrã inteiro só é enviado no arranque.
+
+**Consequências:** cada atualização de um valor passa de 25,6 KB (~26 ms) para ~5 KB (~5 ms) no barramento SPI. O mutex do SPI fica preso menos tempo, o que reduz a espera do cartão microSD (ADR 0002), e há menos consumo (RF11/RNF8). O desenho do ecrã não muda. Mantém-se o cuidado de não alterar o *framebuffer* durante uma transação.
