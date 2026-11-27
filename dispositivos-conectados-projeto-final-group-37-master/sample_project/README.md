@@ -11,27 +11,28 @@
 | :--- | :--- | :--- | :--- |
 | **RF1** | Aquisição periódica DHT20 | funcional | — |
 | **RF2** | Visualização no TFT | funcional | — |
-| **RF3** | Indicação de estado por LED RGB | em curso | - |
+| **RF3** | Indicação de estado por LED RGB | funcional | - |
 | **RF4** | Registo no microSD e log | em curso | — |
 | **RF5** | Publicação telemetria remota | funcional | — |
 | **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
 | **RF7** | Leitura de configurações em JSON | em curso | — |
 | **RF8** | GATT Server BLE (Sensing Service) | funcional | — |
 | **RF9** | GATT proprietário de configuração | em curso | — |
-| **RF10** | Provisionamento em campo BLE | funcional | — |
+| **RF10** | Provisionamento em campo BLE | em curso | — |
 | **RF11** | Estratégia de redução de consumo | não iniciado | — |
-| **RF12** | Suporte de telemetria CoAP | funcional | — |
-| **RF13** | Protocolo de telemetria exclusivamente pelo URI | não iniciado | — |
-| **RF14** | CON/ACK e expor um recurso observável  | não iniciado | — |
+| **RF12** | Suporte de telemetria CoAP | em curso | — |
+| **RF13** | Protocolo de telemetria exclusivamente pelo URI | em curso | — |
+| **RF14** | CON/ACK e expor um recurso observável  | em curso | — |
 | **RF15** | Estabelecer a sessão com DTLS usando PSK | não iniciado | — |
 | **RF16** | Comparação fundamentada, com medições próprias | não iniciado | — |
-| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | não iniciado | — |
-| **RF18** | Indicar nº de leituras adquiridas e não confirmadas | não iniciado | — |
+| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | funcional | — |
+| **RF18** | Indicar nº de leituras adquiridas e não confirmadas | funcional | — |
+| **RF19** | Nivel da bateria | não iniciado | — |
 | **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
 | **RNF2** | Tolerância a falhas na rede | em curso | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
-| **RNF4** | Interface simples e intuitiva | não iniciado | — |
-| **RNF5** | Alteração parâmetros sem recompilar | não iniciado | — |
+| **RNF4** | Interface simples e intuitiva | em curso | — |
+| **RNF5** | Alteração parâmetros sem recompilar | em curso | — |
 | **RNF6** | Práticas de segurança robustas | não iniciado | — |
 | **RNF7** | Interfaces públicas e independência | em curso | — |
 | **RNF8** | Orçamento Energético | não iniciado | — |
@@ -182,3 +183,47 @@ Recorremos a IA para planear a passagem da v1.0 para a v2.0, rever a análise de
 
 **Trabalho previsto para a semana seguinte.**
 Implementar o serviço GATT proprietário de configuração por Bluetooth (RF9) e o modo de provisionamento em campo (RF10), para receber as credenciais de rede pelo telemóvel e guardá-las no cartão microSD. Implementar o RF17, para que nenhuma leitura se perca por falta de rede: a telemetria passa a enviar as leituras pendentes guardadas no cartão.
+
+### Semana 5 (23/11 a 27/11)
+
+**Requisitos trabalhados:** RF2, RF3, RF4 (atualizado), RF5 (atualizado), RF9, RF10, RF12, RF13, RF14, RF17, RF18, RNF1, RNF7
+
+**Trabalho realizado.**
+Nesta quinta semana a telemetria passou a usar o cartão como fila de entrega e começámos o CoAP. Por requisito:
+
+- **RF5 atualizado, RF17 e RF4 atualizado (entrega confirmada e sem perdas).** A telemetria deixou de receber amostras do dispatcher e de as guardar num anel em RAM: lê as leituras pendentes da fila no cartão (`storage_peek_pending`), do mais antigo para o mais recente. O `storage` acorda a tarefa de telemetria com uma *task notification* usada só como sinal, sem dados e sem *polling*. Até 4 registos são publicados de cada vez e cada um só é dado como entregue quando chega a confirmação (PUBACK com QoS 1); nesse momento `storage_ack_up_to(seq)` faz avançar o cursor no `cursor.dat`, por isso o estado de entrega sobrevive a um reinício. Quando a ligação cai, o que não foi confirmado continua pendente e é reenviado a partir do cursor, por ordem de `seq`. O cliente MQTT é parado quando o Wi-Fi cai e volta a arrancar quando há IP (`components/telemetry/telemetry.c`).
+- **RF18 (leituras por confirmar).** O número de pendentes é publicado pelo `storage` no `system_status` sempre que muda (gravação de uma leitura ou confirmação), aparece no ecrã na linha `PEND` e segue em cada mensagem no campo `"pending"`.
+- **RF12, RF13 e RF14 (CoAP).** Separámos a telemetria em duas camadas: o `telemetry.c` fica com a lógica de entrega, igual para qualquer protocolo, e cada transporte implementa uma interface comum (`transport.h`): `transport_mqtt.c` (`mqtt://`, `ws://`) e `transport_coap.c` (`coap://`, com a libcoap do componente `espressif/coap`). O transporte é escolhido pelo esquema do URI no `config.json`, sem recompilar. Em CoAP cada leitura vai num POST confirmável (CON) para `/econode/1036/data`, com um token que identifica o registo; só a resposta 2.04 no ACK conta como entrega (parte CoAP do RF5 atualizado). Os parâmetros de retransmissão estão fixados no código (`ACK_TIMEOUT` = 2 s, `MAX_RETRANSMIT` = 4); esgotadas as tentativas, o registo continua pendente e a sessão é retomada 10 s depois. Para testar criámos um servidor CoAP em Python, só com a biblioteca padrão (`tools/coap_server.py`), que responde com o ACK, reconhece CON repetidas pela Message ID e assinala saltos de `seq`.
+- **RF9 e RF10 (configuração e provisionamento por BLE).** Integrámos o serviço GATT proprietário de configuração (UUID base do grupo, byte de versão, descritores 0x2901 e palavra-passe só de escrita) e o modo de provisionamento, em que, sem configuração de Wi-Fi válida, o LED pisca a azul e a placa aceita as credenciais pelo telemóvel (`components/ble/ble_config.c`, `ble_gap.c`, `ble_task.c`, `components/wifi_manager/wifi_manager.c`). A configuração de rede é validada e gravada de uma só vez (`config_set_network`, `config_uri_is_supported`).
+- **RF2 (guião do TFT).** O ecrã passou ao formato de tabela do guião (`SENSOR | VALUE`, com as linhas `TEMP`, `HUMD` e `PEND`), mantendo a barra de estado com Wi-Fi, BLE e SD no topo. Seguindo a Q4 do guião, só se redesenham as zonas que mudam: cada valor tem a sua célula e só são enviadas as linhas dessa célula, numa transação DMA (`components/display/display.c`).
+- **RF3 e RNF1.** Corrigimos a tarefa do LED, que entrava num ciclo sem bloquear quando uma transmissão ficava à espera de confirmação.
+
+**Decisões tomadas.**
+Criámos o ADR `0017` (confirmação de entrega e sinalização de pendentes por *task notification*: sinal ≠ dados, janela de 4 registos, cursor só avança sobre confirmações seguidas, garantia *at-least-once* com duplicados reconhecidos pelo `seq`) e o ADR `0018` (interface de transporte e telemetria CoAP). Acrescentámos uma atualização ao ADR `0004` (envio só das faixas do ecrã que mudam) e juntámos os ADR `0015` e `0016` do RF9 e do RF10. Decidimos que toda a libcoap corre numa única tarefa (`coap_io_task`), porque a biblioteca não é segura entre tarefas, e que a libcoap só arranca depois da sincronização SNTP.
+
+**Dificuldades.**
+- O ecrã ficava em `T: --` e `H: --`: o ecrã desistia do mutex do SPI ao fim de 100 ms enquanto o cartão gravava com `fsync`, e marcava o valor como mostrado mesmo sem o ter enviado. Resolvido esperando até 1 s e só marcando o valor como mostrado quando o envio corre bem.
+- O serviço de configuração não aparecia no *nRF Connect*: do *stash* só tinha entrado o `ble_config.c`; faltava o `ble_gap.c` que regista o serviço e o `ble_task.c` que trata os comandos.
+- A compilação do CoAP falhou primeiro por falta do componente (`coap3/coap.h`), resolvido com a dependência `espressif/coap` e `espressif__coap` no `PRIV_REQUIRES`, e depois na ligação (`mbedtls_ssl_cookie_free`), resolvido ativando o DTLS e o PSK no mbedTLS e o cliente CoAP no `menuconfig`.
+- O *watchdog* disparava na `status_led_task`: depois do pulso amarelo mínimo, a tarefa esperava 0 *ticks* enquanto havia registos por confirmar. Resolvido esperando sem limite até o `system_status` a avisar.
+- Em CoAP a telemetria parava com o LED amarelo fixo: a libcoap mede as retransmissões com o relógio de parede e o salto da sincronização SNTP (de 1970 para 2026) deixava mensagens "por confirmar" para sempre. Resolvido arrancando a libcoap só depois da sincronização, reiniciando-a se a hora chegar mais tarde e com uma proteção que a reinicia se uma CON ficar 120 s sem resposta.
+- O servidor CoAP no portátil não recebia nada: a firewall do Windows bloqueava o `python.exe`. Resolvido removendo as regras de bloqueio, abrindo a porta UDP 5683 e passando o hotspot a rede privada.
+
+**Verificações efetuadas.**
+- RF17 e RF18 em MQTT: com o hotspot desligado, o número de pendentes subiu no ecrã até 462; ao voltar a rede, desceu até 0 e o *MQTTX* recebeu os `seq` seguidos e por ordem, com o campo `"pending"` a descer de mensagem em mensagem.
+- RF5 atualizado: no monitor série cada registo aparece como `Sent seq N … waiting for confirmation` e só depois como `Delivered up to seq N (k pending)`.
+- RF4 atualizado: depois de um reinício com registos por confirmar, o arranque regista `Queue open: N pending` e `Boot: seq resumes at …`, e o envio continua a partir do cursor.
+- RF12: com `coap://<IP do portátil>:5683` no `config.json`, o servidor CoAP mostra cada leitura recebida e a placa regista a entrega; no servidor aparecem as CON repetidas e os saltos de `seq` assinalados.
+- RF2: o ecrã mostra a tabela com temperatura, humidade e pendentes, e só a célula que muda é redesenhada.
+- RF9 e RF10: Na aplicação nRF Connect foi possivel alterar os parâmetros. Ao colocar o "wifi_ssid" no "confi_json" o LED Azul começou a alternar com o LED Verde.
+
+**Divisão de trabalho.**
+- 112771: RF2, RF17, RF4, RF5
+- 119871: RF18, RF12, RF9, RF10
+- Trabalho conjunto: Server
+
+**Utilização de ferramentas de geração assistida.**
+Recorremos a IA para desenhar a confirmação de entrega e a interface de transporte, perceber a API da libcoap, despistar os erros de compilação e ligação do CoAP, o *watchdog* da tarefa do LED, o bloqueio das retransmissões causado pela sincronização da hora e a firewall do Windows, rever os ADR e ajudar na criação do server CoAP. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa.
+
+**Trabalho previsto para a semana seguinte.**
+Completar o RF12 com `coaps://` e o RF15 (DTLS com PSK lida do `config.json`), o RF13 (troca de transporte com a placa a correr, sem perder pendentes) e o RF14 (recurso observável segundo o RFC 7641). Terminar o RF7 atualizado (configuração pelo canal de telemetria, reversão aos 60 s e eco), mostrar a *passkey* no ecrã (RF9 atualizado). Medir o consumo com o PPK2 para o RNF8 e o RF16 e realizar evidências dos RFs.
