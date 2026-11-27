@@ -1,8 +1,8 @@
 # ADR 0013: Número de sequência persistente e hora UTC por SNTP (RF4')
 
-* **Data:** 2026-11-21
+* **Data:** 2026-11-23
 * **Estado:** Aceite
-* **Requisitos associados:** RF4', RF1, RNF5
+* **Requisitos associados:** RF4', RNF5
 
 ## Contexto
 O RF4' exige registos com data e hora UTC e um número de sequência monótono que sobreviva a reinícios. O contador da v1.0 recomeçava a 0 em cada arranque e o tempo era apenas o *uptime*. A placa não tem relógio com bateria: a hora só é conhecida depois de uma sincronização.

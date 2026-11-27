@@ -1,6 +1,6 @@
 # ADR 0015: Serviço GATT proprietário de configuração (RF9 v1.0)
 
-* **Data:** 2026-11-21
+* **Data:** 2026-11-25
 * **Estado:** Aceite (passkey no TFT e *bonds* persistentes ficam para o RF9' da v2.0)
 * **Requisitos associados:** RF9, RF10, RNF5, RNF6, RNF7
 
@@ -21,9 +21,9 @@ O RF9 exige um serviço proprietário que permita consultar e alterar, no mínim
 | `E0C0DE06` | estado do provisionamento + resultado da última aplicação | leitura + notificação |
 
 3. **Segurança (guião 6, Questão 10):** características de configuração com `*_ENC` e `WRITE_AUTHEN`; Security Manager com Passkey Entry (`BLE_HS_IO_DISPLAY_ONLY`), MITM, *bonding* e LE Secure Connections. Nesta versão a passkey é mostrada na consola. O ESS continua acessível sem emparelhamento.
-4. **Os callbacks GATT não acedem ao cartão:** validam o valor (dimensão com `OS_MBUF_PKTLEN`, versão, intervalo) e colocam um comando numa fila. A `ble_task` executa o comando (`config_set_*`, com escrita no SD), para que uma escrita lenta não bloqueie a tarefa do NimBLE (RNF1).
+4. **Os callbacks GATT não acedem ao cartão:** validam o valor (dimensão com `OS_MBUF_PKTLEN`, versão, intervalo) e colocam um comando numa fila. A `ble_task` executa o comando (`config_set_*`, com escrita no SD), para que uma escrita lenta não bloqueie a tarefa do NimBLE.
 5. A palavra-passe nunca é registada (só o seu tamanho) e é apagada da memória depois de aplicada.
-6. Os cabeçalhos internos (`ble_gap.h`, `ble_config.h`) passam a ser privados ao componente, substituindo as declarações `extern` (RNF7).
+6. Os cabeçalhos internos (`ble_gap.h`, `ble_config.h`) passam a ser privados ao componente, substituindo as declarações `extern`.
 
 ## Alternativas consideradas
 * **UUIDs escritos no código:** contrariam a exigência de constarem do ficheiro de configuração.

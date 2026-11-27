@@ -26,11 +26,14 @@ static const char *TAG = "DISPLAY";
 #define CONTENT_Y1      (LCD_HEIGHT - 1)
 #define COLOR_BAR_BG    0x0010
 
-#define TEMP_Y          22
-#define HUM_Y           48
-#define TEXT2_H         16
-#define PENDING_Y       68      
-#define TEXT1_H         8
+#define TABLE_HEADER_Y  17
+#define TABLE_LINE_Y    27     
+#define TABLE_COL_X     80    
+#define VALUE_X         84
+#define ROW_TEMP_Y      31
+#define ROW_HUMD_Y      44
+#define ROW_PEND_Y      57      
+#define ROW_H           8       
 
 #define SPI_WAIT_MS     1000
 
@@ -265,63 +268,63 @@ static void display_update_status(const char *net, const char *ble, const char *
 }
 
 
-static void update_band(int y, const char *text, uint16_t color, char *shown, size_t shown_len) {
+static void draw_table(void) {
+    clear_content();
+    draw_string(4, TABLE_HEADER_Y, "SENSOR", COLOR_WHITE, 1);
+    draw_string(VALUE_X, TABLE_HEADER_Y, "VALUE", COLOR_WHITE, 1);
+    fill_rect(0, TABLE_LINE_Y, LCD_WIDTH, 1, COLOR_WHITE);
+    fill_rect(TABLE_COL_X, CONTENT_Y0, 1, LCD_HEIGHT - CONTENT_Y0, COLOR_WHITE);
+    draw_string(4, ROW_TEMP_Y, "TEMP", COLOR_GREEN, 1);
+    draw_string(4, ROW_HUMD_Y, "HUMD", COLOR_GREEN, 1);
+    draw_string(4, ROW_PEND_Y, "PEND", COLOR_GREEN, 1);
+    s_shown_temp[0] = '\0';                        
+    s_shown_hum[0] = '\0';
+    s_shown_pending[0] = '\0';
+    lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
+}
+
+
+static void update_cell(int y, const char *text, uint16_t color, char *shown, size_t shown_len) {
     if (strcmp(text, shown) == 0) return;
-    fill_rect(0, y, LCD_WIDTH, TEXT2_H, COLOR_BLACK);
-    draw_string(8, y, text, color, 2);
-    if (lcd_flush_rows(y, y + TEXT2_H - 1)) {
+    fill_rect(TABLE_COL_X + 1, y, LCD_WIDTH - TABLE_COL_X - 1, ROW_H, COLOR_BLACK);
+    draw_string(VALUE_X, y, text, color, 1);
+    if (lcd_flush_rows(y, y + ROW_H - 1)) {
         snprintf(shown, shown_len, "%s", text);
     } else {
         shown[0] = '\0';                            
     }
 }
 
-static void main_show(const sensor_sample_t *sample, bool full) {
+static void values_show(const sensor_sample_t *sample) {
     char t[24], h[24];
-    uint16_t h_color = COLOR_GREEN;
+    uint16_t color = COLOR_YELLOW;
 
     if (sample == NULL) {
-        snprintf(t, sizeof(t), "T: --");
-        snprintf(h, sizeof(h), "H: --");
+        snprintf(t, sizeof(t), "--");
+        snprintf(h, sizeof(h), "--");
     } else if (!(sample->flags & SAMPLE_FLAG_VALID)) {
-        snprintf(t, sizeof(t), "T: ERR");
-        snprintf(h, sizeof(h), "H: ERR");
-        h_color = COLOR_RED;
+        snprintf(t, sizeof(t), "ERR");
+        snprintf(h, sizeof(h), "ERR");
+        color = COLOR_RED;
     } else {
-        snprintf(t, sizeof(t), "T: %.1f C", sample->temperature);
-        snprintf(h, sizeof(h), "H: %.1f %%", sample->humidity);
+        snprintf(t, sizeof(t), "%.1f C", sample->temperature);
+        snprintf(h, sizeof(h), "%.1f %%", sample->humidity);
     }
-
-    if (full) {                                     
-        clear_content();
-        draw_string(8, TEMP_Y, t, COLOR_RED, 2);
-        draw_string(8, HUM_Y, h, h_color, 2);
-        bool sent = lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
-        snprintf(s_shown_temp, sizeof(s_shown_temp), "%s", sent ? t : "");
-        snprintf(s_shown_hum, sizeof(s_shown_hum), "%s", sent ? h : "");
-    }
-
-    update_band(TEMP_Y, t, COLOR_RED, s_shown_temp, sizeof(s_shown_temp));
-    update_band(HUM_Y, h, h_color, s_shown_hum, sizeof(s_shown_hum));
+    update_cell(ROW_TEMP_Y, t, color, s_shown_temp, sizeof(s_shown_temp));
+    update_cell(ROW_HUMD_Y, h, color, s_shown_hum, sizeof(s_shown_hum));
 }
 
 static void show_pending(void) {
     char p[24];
+    uint16_t color = COLOR_YELLOW;
     if (system_status_get() & SYS_STATUS_SD_ERROR) {
-        snprintf(p, sizeof(p), "PENDING: --");                  
+        snprintf(p, sizeof(p), "--");                
+        color = COLOR_RED;
     } else {
-        snprintf(p, sizeof(p), "PENDING: %lu", (unsigned long)system_status_get_pending());
+        snprintf(p, sizeof(p), "%lu", (unsigned long)system_status_get_pending());
     }
-    if (strcmp(p, s_shown_pending) == 0) return;                 
-    fill_rect(0, PENDING_Y, LCD_WIDTH, TEXT1_H, COLOR_BLACK);
-    draw_string(8, PENDING_Y, p, COLOR_YELLOW, 1);
-    if (lcd_flush_rows(PENDING_Y, PENDING_Y + TEXT1_H - 1)) {
-        snprintf(s_shown_pending, sizeof(s_shown_pending), "%s", p);
-    } else {
-        s_shown_pending[0] = '\0';
-    }
+    update_cell(ROW_PEND_Y, p, color, s_shown_pending, sizeof(s_shown_pending));
 }
-
 
 static void display_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
@@ -331,7 +334,8 @@ static void display_task(void *arg) {
     uint32_t shown_status = UINT32_MAX;
 
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);  
-    main_show(NULL, true);
+    draw_table();
+    values_show(NULL);
 
     for (;;) {
         uint32_t st = system_status_get() & mask;
@@ -344,13 +348,13 @@ static void display_task(void *arg) {
             display_update_status(net, ble, sd, sd_bad);
         }
 
-            show_pending();
+        show_pending();                             
 
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
         if (ready == s_sample_queue) {
             sensor_sample_t sample;
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {
-                main_show(&sample, false);          
+                values_show(&sample);                        
             }
         } else if (ready == s_status_changed) {
             xSemaphoreTake(s_status_changed, 0);

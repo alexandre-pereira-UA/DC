@@ -1,7 +1,7 @@
 # ADR 0017: Confirmação de entrega e sinalização de pendentes por task notification (RF5', RF17)
 
 * **Data:** 2026-11-27
-* **Estado:** Aceite (transporte MQTT; o CoAP usa o mesmo caminho de confirmação com o RF12/RF14)
+* **Estado:** Aceite 
 * **Requisitos associados:** RF5', RF17, RF4', RNF1, RNF2, RNF7
 
 ## Contexto
@@ -11,7 +11,7 @@ A v2.0 exige que:
 * um registo só seja considerado entregue após confirmação explícita do transporte (PUBACK com QoS 1 em MQTT, ACK da mensagem CON em CoAP) e se mantenha pendente até lá (RF5');
 * nenhuma leitura se perca por falta de rede e as leituras sejam entregues pela ordem de aquisição (RF17);
 * o estado de entrega sobreviva a um reinício (RF4');
-* a tarefa de telemetria não consulte periodicamente a fila persistente: a existência de pendentes deve ser-lhe comunicada por *task notification*, usada **exclusivamente como sinalização**, e a documentação deve distinguir sinalizar um evento de transportar os dados associados (secção 5 do enunciado).
+* a tarefa de telemetria não consulte periodicamente a fila persistente: a existência de pendentes deve ser-lhe comunicada por *task notification*, usada **exclusivamente como sinalização**, e a documentação deve distinguir sinalizar um evento de transportar os dados associados.
 
 A fila persistente no cartão (ADR 0012) e o `seq` monótono (ADR 0013) já existiam; faltava o consumidor que faz avançar o cursor de entrega.
 
