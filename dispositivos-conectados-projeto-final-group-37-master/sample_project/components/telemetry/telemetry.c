@@ -136,6 +136,7 @@ static void process_acks(void) {
                  (unsigned long)ack_seq, (unsigned long)storage_get_pending_count());
     } else {
         ESP_LOGW(TAG, "ack_up_to(%lu) failed: %s", (unsigned long)ack_seq, esp_err_to_name(err));
+        return;
     }
 
     memmove(s_inflight, s_inflight + done, (s_inflight_count - done) * sizeof(inflight_t));
