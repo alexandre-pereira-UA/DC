@@ -28,7 +28,6 @@ static const char *TAG = "MAIN_APP";
 #define DISPLAY_QUEUE_LEN            2     
 #define STORAGE_QUEUE_LEN            16
 #define BLE_QUEUE_LEN                4
-#define TELEMETRY_QUEUE_LEN          16   
 #define OPLOG_QUEUE_LEN              16
 
 void app_main(void) {
@@ -106,12 +105,10 @@ void app_main(void) {
         ESP_LOGE(TAG, "BLE failed to start: running without BLE");
     }
 
-    QueueHandle_t telemetry_queue = sample_hub_subscribe("telemetry", TELEMETRY_QUEUE_LEN);
-    assert(telemetry_queue != NULL);
-    if (telemetry_start(telemetry_queue) != ESP_OK) {
-        ESP_LOGE(TAG, "Telemetry disabled (missing or invalid URI)");
+    if (telemetry_start() != ESP_OK) {
+        ESP_LOGE(TAG, "Telemetry failed to start: running without telemetry");
     }
-
+    
     ESP_ERROR_CHECK(sample_hub_start());
 
 

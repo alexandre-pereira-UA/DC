@@ -1,28 +1,30 @@
-# ADR 0012: Cartão microSD como fila persistente de entrega (RF4', RF17)
+# ADR 0016: Provisionamento em campo por BLE (RF10)
 
 * **Data:** 2026-11-21
-* **Estado:** Aceite (lado do armazenamento; a telemetria passa a usá-lo com o RF5'/RF17)
-* **Requisitos associados:** RF4, RF4', RF17, RNF1, RNF7
+* **Estado:** Aceite
+* **Requisitos associados:** RF10, RF3, RNF2, RNF5, RNF7
 
 ## Contexto
-Na v2.0 o cartão passa a ser a fila persistente das leituras: o estado de entrega de cada registo tem de sobreviver a reinícios, a entrega é por ordem de `seq` e os dados pendentes nunca podem ser apagados por indisponibilidade da rede. Na v1.0 as leituras iam para um `readings.csv` sem estado de entrega e a telemetria guardava os pendentes num anel em RAM.
+O RF10 exige que, na ausência de configuração de rede válida, o nó entre em modo de provisionamento, aceite a configuração por BLE e a persista no cartão. É preciso decidir quando o nó entra e sai desse modo, como se evita aplicar uma configuração incompleta e como se distingue uma configuração errada de uma rede temporariamente indisponível.
 
 ## Decisão
-1. **Segmentos** `queue/qNNNNNN.csv` com até 1000 registos cada. Cada registo é uma linha CSV de **largura fixa (59 B)**: `format_version,seq,utc_ms,uptime_ms,flags,temp_c,hum_pct`. A posição de cada registo é calculada diretamente (`cabeçalho + índice × 59`) e uma linha meio escrita por falha de energia é cortada no arranque seguinte (`truncate`).
-2. Cada escrita termina com `fflush` + `fsync`: quando `squeue_append()` devolve sucesso, o registo sobrevive a um corte de energia.
-3. **Cursor de entrega** em `queue/cursor.dat` com **dois slots (A/B)**, cada um com número de geração e CRC32. Escreve-se sempre o slot mais antigo; no arranque usa-se o slot válido com a geração mais alta. Um corte durante a escrita deixa o outro slot intacto. Como a entrega é por ordem, basta um cursor (próximo registo por entregar e último `seq` confirmado), sem estado por registo.
-4. **Cartão cheio:** apagam-se apenas segmentos totalmente confirmados. Se não houver nenhum, o nó sinaliza `SD_FULL` e conta as amostras perdidas.
-5. **API** em `storage.h` para outras tarefas: `storage_peek_pending()`, `storage_ack_up_to()`, `storage_get_pending_count()` e `storage_set_pending_listener()`. Depois de cada registo gravado, a `storage_task` faz `xTaskNotifyGive()` ao *listener*: a notificação **só sinaliza**; os dados são lidos através da API, sob o mutex do SPI.
-6. O código da fila fica em `storage_queue.c` / `storage_queue.h`, privados ao componente.
-7. O `readings.csv` deixa de ser escrito: os segmentos são o registo das leituras.
+1. **Entrada em provisionamento:**
+   * no arranque, sem configuração de rede válida (SSID vazio ou URI sem esquema `mqtt://`/`ws://`);
+   * em funcionamento, depois de **3 recusas seguidas das credenciais** pelo AP (motivos `AUTH_FAIL`, `4WAY_HANDSHAKE_TIMEOUT`, `HANDSHAKE_TIMEOUT`, `MIC_FAILURE`).
+   * AP ausente ou fora de alcance (`NO_AP_FOUND` e outros) **não** conta: o nó continua a tentar ligar (RNF2).
+2. **Durante o provisionamento** a amostragem, o cartão, o ecrã e o ESS continuam; o Wi-Fi não tenta ligar; o LED alterna azul com a cor do estado de base (ADR 0006).
+3. **Configuração em espera:** SSID, palavra-passe e URI recebidos pelo serviço do RF9 (ADR 0015) ficam em espera até ao comando "aplicar". Só então são validados, gravados no `config.json` (`config_set_network()`) e anunciados com `CONFIG_CHANGED`.
+4. **Aplicação sem reiniciar:** o `wifi_manager` reage ao `CONFIG_CHANGED` e liga-se à rede nova com `esp_wifi_set_config()` + `esp_wifi_connect()` (guião de Wi-Fi), desligando primeiro a ligação anterior se existir.
+5. **Saída:** quando obtém IP e a configuração de rede está completa. O estado (à espera / a ligar / ligado / falhou / sem rede) é publicado na característica `E0C0DE06`, derivado dos bits do `system_status`.
+6. **Telemetria:** o cliente MQTT é criado quando o Wi-Fi está ligado e o URI é válido (`esp_mqtt_client_init` + `start`), o que inclui um URI recebido por provisionamento.
 
 ## Alternativas consideradas
-* **Um único ficheiro crescente:** não permite libertar espaço sem reescrever o ficheiro.
-* **Estado de entrega por registo (flag em cada linha):** obriga a reescrever linhas já gravadas; desnecessário com entrega por ordem.
-* **Cursor em NVS:** atómico e simples, mas separa o estado de entrega dos dados (um cartão trocado ficaria inconsistente).
-* **Formato binário:** mais compacto, mas deixa de ser legível no PC para auditoria.
+* **Aplicar cada valor logo que é escrito:** o nó tentaria ligar-se com um SSID novo e a palavra-passe antiga.
+* **Reiniciar a placa depois de gravar:** mais simples, mas corta a ligação BLE e interrompe a amostragem.
+* **Entrar em provisionamento em qualquer falha de ligação:** um corte de rede normal obrigaria a reconfigurar o nó.
+* **Um serviço de provisionamento próprio (por exemplo, `wifi_provisioning` do ESP-IDF):** duplicaria o serviço do RF9 e não está nos guiões.
 
 ## Consequências
-* Com 59 B por registo e uma amostra por minuto (~85 KB/dia), um cartão de 1 GB guarda décadas sem rede: o cartão cheio é um limite físico documentado.
-* Cada amostra custa uma escrita com `fsync` (energia, RNF8): o agrupamento de escritas fica como otimização possível.
-* Um registo que não seja interpretável bloqueia a leitura da fila nesse ponto (erro devolvido à telemetria); fica identificado como limitação.
+* **Limitação até ao RF13 (v2.0):** se o URI mudar com o cliente MQTT já ligado, a mudança só tem efeito no arranque seguinte (alterar o URI de um cliente em funcionamento não faz parte dos guiões).
+* Nesta versão a palavra-passe fica no `config.json` em claro; a passagem para NVS cifrado é o RNF6' da v2.0.
+* A passkey é mostrada apenas na consola até ao RF9' (TFT), o que limita o provisionamento no terreno sem computador.
