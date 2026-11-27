@@ -1,6 +1,6 @@
 # ADR 0014: Formato v2 do registo de auditoria (RF4)
 
-* **Data:** 2026-11-21
+* **Data:** 2026-11-23
 * **Estado:** Aceite
 * **Requisitos associados:** RF4, RF4', RNF6
 
@@ -12,7 +12,7 @@ O `audit.log` da v1.0 tinha apenas o *uptime* e reutilizava códigos de evento e
 2. **Códigos únicos por módulo**, definidos num único enum em `oplog.h`: 1xxx sistema, 2xxx sensor, 3xxx armazenamento, 4xxx telemetria, 5xxx Wi-Fi, 6xxx BLE, 8xxx tempo.
 3. **Rotação:** se o `audit.log` existente tiver o cabeçalho v1, é renomeado para `audit_v1.log` e criado um ficheiro novo, em vez de misturar formatos.
 4. As leituras e o log ficam em ficheiros separados (segmentos da fila e `audit.log`).
-5. Nenhum código regista credenciais: só se registam tamanhos ou estados (RNF6).
+5. Nenhum código regista credenciais: só se registam tamanhos ou estados.
 
 ## Alternativas consideradas
 * **Gamas de códigos definidas em cada módulo:** sem um lugar único, as colisões voltam a ser possíveis.

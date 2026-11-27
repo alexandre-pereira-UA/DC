@@ -17,10 +17,10 @@
 | **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
 | **RF7** | Leitura de configurações em JSON | em curso | — |
 | **RF8** | GATT Server BLE (Sensing Service) | funcional | — |
-| **RF9** | GATT proprietário de configuração | não iniciado | — |
-| **RF10** | Provisionamento em campo BLE | não iniciado | — |
+| **RF9** | GATT proprietário de configuração | em curso | — |
+| **RF10** | Provisionamento em campo BLE | funcional | — |
 | **RF11** | Estratégia de redução de consumo | não iniciado | — |
-| **RF12** | Suporte de telemetria CoAP | não iniciado | — |
+| **RF12** | Suporte de telemetria CoAP | funcional | — |
 | **RF13** | Protocolo de telemetria exclusivamente pelo URI | não iniciado | — |
 | **RF14** | CON/ACK e expor um recurso observável  | não iniciado | — |
 | **RF15** | Estabelecer a sessão com DTLS usando PSK | não iniciado | — |
