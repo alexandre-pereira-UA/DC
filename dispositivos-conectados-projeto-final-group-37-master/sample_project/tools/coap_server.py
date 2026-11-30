@@ -12,6 +12,7 @@ BAD_REQUEST = 0x80
 NOT_FOUND = 0x84        
 URI_PATH = 11
 EXPECTED_PATH = ["econode", "1036", "data"]
+STATE_PATH = ["econode", "1036", "config", "state"]
 
 
 def parse(datagram):
@@ -73,7 +74,10 @@ def main():
             print(f"  duplicate CON mid={mid} from {addr[0]}: ACK sent again")
             continue
 
-        if code != POST or path != EXPECTED_PATH:
+        if code == POST and path == STATE_PATH:
+            print(f"{time.strftime('%H:%M:%S')} config echo: {payload.decode('utf-8', 'replace')}")
+            reply = ack(mid, token, CHANGED)
+        elif code != POST or path != EXPECTED_PATH:
             reply = ack(mid, token, NOT_FOUND)
         else:
             try:

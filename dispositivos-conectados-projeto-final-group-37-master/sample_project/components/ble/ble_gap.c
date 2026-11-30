@@ -58,6 +58,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             s_temp_subscribed = false;
             s_hum_subscribed = false;
+            system_status_set_passkey(SYS_PASSKEY_NONE);
             system_status_clear(SYS_STATUS_BLE_CONN);
             start_advertising();
             break;
@@ -79,18 +80,25 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
                 struct ble_sm_io pkey = {0};
                 pkey.action = BLE_SM_IOACT_DISP;
-                pkey.passkey = esp_random() % 1000000;        
-                ESP_LOGI(TAG, "Pairing passkey: %06lu", (unsigned long)pkey.passkey);
+                pkey.passkey = esp_random() % 1000000;
+                system_status_set_passkey(pkey.passkey);       
+                ESP_LOGI(TAG, "Pairing requested: passkey shown on TFT");  
                 int rc = ble_sm_inject_io(event->passkey.conn_handle, &pkey);
-                if (rc != 0) ESP_LOGE(TAG, "ble_sm_inject_io failed: rc=%d", rc);
+                if (rc != 0) {
+                    ESP_LOGE(TAG, "ble_sm_inject_io failed: rc=%d", rc);
+                    system_status_set_passkey(SYS_PASSKEY_NONE);
+                }
             }
             break;
 
         case BLE_GAP_EVENT_ENC_CHANGE:
-            ESP_LOGI(TAG, "Encryption change: status=%d", event->enc_change.status);
+            system_status_set_passkey(SYS_PASSKEY_NONE);         
             log_security_state(event->enc_change.conn_handle);
             if (event->enc_change.status == 0) {
                 oplog_log(OPLOG_LEVEL_INFO, OPLOG_BLE_PAIRED, "BLE link encrypted");
+            } else {
+                ESP_LOGW(TAG, "Pairing/encryption failed: status=%d", event->enc_change.status);
+                oplog_log(OPLOG_LEVEL_WARN, OPLOG_BLE_PAIR_FAILED, "BLE pairing failed");
             }
             break;
 

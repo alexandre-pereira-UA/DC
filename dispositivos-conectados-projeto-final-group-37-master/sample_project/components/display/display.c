@@ -326,12 +326,25 @@ static void show_pending(void) {
     update_cell(ROW_PEND_Y, p, color, s_shown_pending, sizeof(s_shown_pending));
 }
 
+static bool show_passkey(uint32_t passkey) {
+    char code[8];
+    snprintf(code, sizeof(code), "%06lu", (unsigned long)passkey);
+    clear_content();
+    draw_string(4, CONTENT_Y0 + 4, "BLE PAIRING - PASSKEY:", COLOR_CYAN, 1);
+    draw_string(26, CONTENT_Y0 + 20, code, COLOR_YELLOW, 3);     
+    draw_string(4, CONTENT_Y0 + 50, "Introduza no telemovel", COLOR_WHITE, 1);
+    return lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
+}
+
 static void display_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
                           SYS_STATUS_BLE_ADV | SYS_STATUS_BLE_CONN |
                           SYS_STATUS_SD_ERROR | SYS_STATUS_SD_FULL;
     uint32_t shown_status = UINT32_MAX;
+    uint32_t shown_pk = SYS_PASSKEY_NONE;
+    sensor_sample_t last;
+    bool have_last = false;
 
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);  
     draw_table();
@@ -348,13 +361,25 @@ static void display_task(void *arg) {
             display_update_status(net, ble, sd, sd_bad);
         }
 
-        show_pending();                             
+        uint32_t pk = system_status_get_passkey();
+        if (pk != shown_pk) {
+            if (pk != SYS_PASSKEY_NONE) {
+                if (show_passkey(pk)) shown_pk = pk;
+            } else {
+                draw_table();                                   
+                values_show(have_last ? &last : NULL);
+                shown_pk = pk;
+            }
+        }
+        if (shown_pk == SYS_PASSKEY_NONE) show_pending();                             
 
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
         if (ready == s_sample_queue) {
             sensor_sample_t sample;
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {
-                values_show(&sample);                        
+                last = sample;
+                have_last = true;
+                if (shown_pk == SYS_PASSKEY_NONE) values_show(&sample);                        
             }
         } else if (ready == s_status_changed) {
             xSemaphoreTake(s_status_changed, 0);

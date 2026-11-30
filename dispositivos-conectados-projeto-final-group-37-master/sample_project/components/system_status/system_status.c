@@ -3,7 +3,8 @@
 
 static EventGroupHandle_t s_group = NULL;
 static uint32_t s_latched_bits = 0;
-static uint32_t s_pending = 0;          
+static uint32_t s_pending = 0;
+static uint32_t s_passkey = SYS_PASSKEY_NONE;          
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 typedef struct {
@@ -97,4 +98,19 @@ uint32_t system_status_get_pending(void) {
     uint32_t count = s_pending;
     taskEXIT_CRITICAL(&s_lock);
     return count;
+}
+
+void system_status_set_passkey(uint32_t passkey) {
+    taskENTER_CRITICAL(&s_lock);
+    bool changed = (s_passkey != passkey);
+    s_passkey = passkey;
+    taskEXIT_CRITICAL(&s_lock);
+    if (changed) notify_listeners();
+}
+
+uint32_t system_status_get_passkey(void) {
+    taskENTER_CRITICAL(&s_lock);
+    uint32_t pk = s_passkey;
+    taskEXIT_CRITICAL(&s_lock);
+    return pk;
 }

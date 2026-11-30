@@ -27,5 +27,11 @@
   "idf.customExtraVars": {
     "IDF_TARGET": "esp32c6"
   },
-  "idf.flashType": "UART"
+  "idf.flashType": "UART",
+  "clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=c:\\Users\\ASUS.LAPTOP-54TN8OAA\\Desktop\\Projeto DC\\DC\\dispositivos-conectados-projeto-final-group-37-master\\sample_project\\build"
+  ]
 }

@@ -48,3 +48,8 @@ esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore);
 /** @brief RF18: leituras armazenadas e ainda não confirmadas pelo servidor (escrito pelo armazenamento). */
 void      system_status_set_pending(uint32_t count);
 uint32_t  system_status_get_pending(void);
+
+/** RF9': passkey de emparelhamento a mostrar no TFT (SYS_PASSKEY_NONE = nenhuma). */
+#define SYS_PASSKEY_NONE  UINT32_MAX
+void      system_status_set_passkey(uint32_t passkey);
+uint32_t  system_status_get_passkey(void);
