@@ -33,3 +33,8 @@ O RF9 exige um serviço proprietário que permita consultar e alterar, no mínim
 ## Consequências
 * As alterações do período aplicam-se de imediato (evento `CONFIG_CHANGED`, ADR 0011).
 * O `config.c` passou a construir o JSON com o mutex do config tomado e a gravá-lo com `fsync` antes do `rename`, apagando o texto da memória a seguir, porque contém a palavra-passe.
+
+
+## Atualização 2026-11-30
+* A característica do URI aceita também `coaps://`. Uma configuração `coaps://` sem PSK no `config.json` é recusada.
+* A identidade e a chave PSK do DTLS não são expostas pelo serviço GATT (RNF6'). Só podem ser definidas no ficheiro ou pela telemetria.

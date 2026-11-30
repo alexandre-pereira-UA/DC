@@ -140,10 +140,6 @@ static void on_nack(coap_session_t *session, const coap_pdu_t *sent,
 static int on_event(coap_session_t *session, const coap_event_t event) {
     if (session != s_session) return 0;
     switch (event) {
-        case COAP_EVENT_DTLS_CONNECTED:
-            ESP_LOGI(TAG, "DTLS handshake done (PSK identity '%s')", s_psk_identity);
-            s_dtls_up = true;
-            break;
         case COAP_EVENT_DTLS_ERROR:
         case COAP_EVENT_DTLS_CLOSED:
             if (!s_closing) {
@@ -304,6 +300,13 @@ static void coap_io_task(void *arg) {
         if (s_drop_session) {
             s_drop_session = false;
             close_session();
+        }
+        /* Fim do handshake: a libcoap 4.3.5 não emite COAP_EVENT_DTLS_CONNECTED do lado do
+         * cliente (passa a sessão a ESTABLISHED sem evento), por isso lê-se o estado da sessão */
+        if (s_secure && s_session && !s_dtls_up &&
+            coap_session_get_state(s_session) == COAP_SESSION_STATE_ESTABLISHED) {
+            ESP_LOGI(TAG, "DTLS handshake done (PSK identity '%s')", s_psk_identity);
+            s_dtls_up = true;
         }
         if (s_secure && s_session && !s_dtls_up &&
             now - s_session_opened_us > (int64_t)HANDSHAKE_TIMEOUT_MS * 1000) {

@@ -23,3 +23,31 @@ A `sensor_task` lia o período da configuração em cada ciclo, mas dormia com `
 * O `config` não conhece quem está interessado nas alterações: `wifi_manager` e `telemetry` poderão subscrever o mesmo evento (reconfiguração em execução e troca de transporte na v2.0).
 * O `config_version` mantém o significado de versão de formato. Um contador de geração, se for necessário, é um campo separado.
 * `config`, `sensor` e `main` passam a depender de `esp_event`.
+
+
+## Atualização 2026-11-30: configuração em execução a partir de duas origens (RF7')
+Requisitos acrescentados a este ADR: RF7', RF13, RNF6'.
+
+### Decisão
+1. **Uma só forma de alterar a configuração.** BLE (`config_set_*()`) e telemetria (`config_submit_json()`) passam pelo mesmo caminho: copiar a configuração atual, alterar a cópia, validar, gravar e só então substituir a configuração em RAM e publicar `CONFIG_EVENT_CHANGED`. Se a gravação falhar, nada muda.
+2. **Validação antes de aplicar.** Uma mensagem da telemetria é aplicada por inteiro ou recusada por inteiro: JSON inválido, chave desconhecida, valor fora do intervalo, campos de identidade (`node_id`, `telemetry_topic`, `ble_uuid_base`, só de leitura) ou `coaps://` sem PSK. O ficheiro lido no arranque mantém a regra da v1 (um campo inválido fica com o valor por omissão).
+3. **`config_task`.** A mensagem recebida é copiada para uma fila e tratada pela `config_task` (prioridade 2). O *handler* do MQTT não grava no cartão nem espera pelo mutex do SPI. A mesma tarefa controla o prazo de reversão.
+4. **Gravação atómica** (sem alteração): `.tmp` + `fsync` + `rename`; no arranque, um `.tmp` completo sem `config.json` é recuperado.
+5. **Reversão em 60 s.** Quando muda a parte de rede (SSID, password, URI, identidade ou chave PSK) e existe uma rede anterior:
+    * a última configuração confirmada é gravada em `config.bak` (também de forma atómica) antes da nova;
+    * a telemetria chama `config_network_confirmed()` quando liga ao servidor: o `config.bak` é apagado;
+    * se em 60 s não houver ligação, só a parte de rede volta ao `config.bak` (as outras alterações, como o período, mantêm-se), com `CONFIG_EVENT_CHANGED`;
+    * se houver um corte de energia durante o ensaio, o `config.bak` encontrado no arranque inicia um novo ensaio de 60 s;
+    * no primeiro provisionamento não há ensaio, porque não há rede anterior para onde voltar.
+6. **Eco.** `config_build_echo()` devolve o estado corrente sem segredos (`wifi_pass_set`, `coap_psk_set` em vez dos valores, RNF6'), se há ensaio em curso e o resultado da última alteração (`applied`, `unchanged`, `rejected` com o motivo, `confirmed`, `rolled_back`). Um novo evento `CONFIG_EVENT_STATE` pede o eco quando muda só esse resultado.
+7. Novos códigos no `audit.log`: 7005 aplicada pela telemetria, 7006 recusada, 7007 início do ensaio, 7008 confirmada, 7009 revertida.
+
+### Alternativas consideradas
+* **Validar e gravar no *handler* do MQTT.** Bloquearia o cliente MQTT durante a escrita no cartão (com o SPI partilhado com o ecrã).
+* **Reverter a configuração inteira.** Perderia alterações que nada têm a ver com a rede (por exemplo, o período enviado durante o ensaio).
+* **Guardar a configuração anterior só em RAM.** Um corte de energia durante o ensaio deixaria o nó preso numa rede que não funciona.
+
+### Consequências
+* O `config` passa a ter uma tarefa e a depender de `esp_timer`.
+* A configuração deixa de poder ser alterada em execução sem cartão SD (não há persistência).
+* O `config.json` no cartão contém a password e a PSK: o ficheiro não é uma interface do nó, mas não pode ir para o repositório.

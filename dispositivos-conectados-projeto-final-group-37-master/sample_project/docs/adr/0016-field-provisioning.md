@@ -28,3 +28,6 @@ O RF10 exige que, na ausência de configuração de rede válida, o nó entre em
 * **Limitação até ao RF13 (v2.0):** se o URI mudar com o cliente MQTT já ligado, a mudança só tem efeito no arranque seguinte.
 * Nesta versão a palavra-passe fica no `config.json` em claro; a passagem para NVS cifrado é o RNF6' da v2.0.
 * A passkey é mostrada apenas na consola até ao RF9' (TFT), o que limita o provisionamento no terreno sem computador.
+
+## Atualização 2026-11-30
+* A configuração de rede aplicada pelo BLE (`config_set_network()`) passa pelo ensaio de 60 s do ADR 0011: se não ligar ao servidor, volta à rede anterior. No primeiro provisionamento não há rede anterior e não há ensaio.

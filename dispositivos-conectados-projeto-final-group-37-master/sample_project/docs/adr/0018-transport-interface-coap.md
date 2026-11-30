@@ -58,3 +58,37 @@ Servidor CoAP mínimo em Python, só com a biblioteca padrão: responde a cada C
     * a recuperação depois de uma falha não é imediata: até ~93 s de retransmissões e 10 s de espera antes de tentar de novo;
     * com `NSTART = 1`, uma CON perdida atrasa as seguintes, o que é o comportamento pedido pelo RFC 7252;
     * no Windows, o servidor de teste só recebe se a porta UDP 5683 estiver aberta na firewall, se não houver regras de bloqueio para o `python.exe` e se o hotspot estiver como rede privada.
+
+
+## Atualização 2026-11-30: `coaps://` (RF12/RF15), troca de transporte em execução (RF13) e configuração pela telemetria (RF7')
+Requisitos acrescentados a este ADR: RF13, RF15, RNF6'.
+
+### 1. `coaps://` com DTLS-PSK
+* O transporte CoAP aceita também `coaps://` (porta 5684 por omissão). A sessão é criada com `coap_new_client_session_psk2()` e `COAP_PROTO_DTLS`; a identidade e a chave vêm do `config.json` (`coap_psk_identity`, `coap_psk_key`, RF15). Sem SNI: o servidor é indicado por IP.
+* A chave é copiada para o transporte só enquanto este está ativo e é apagada no `stop()`. Não aparece no log, no eco da configuração nem no GATT (RNF6').
+* **Fim do handshake:** a libcoap 4.3.5 com MbedTLS **não emite `COAP_EVENT_DTLS_CONNECTED` do lado do cliente** quando o handshake termina (passa a sessão a `ESTABLISHED` sem evento). Nos testes, o servidor dava a sessão por estabelecida e o nó esperava pelo evento até desistir. O fim do handshake passou a ser detetado com `coap_session_get_state() == COAP_SESSION_STATE_ESTABLISHED`. Os eventos `DTLS_ERROR` e `DTLS_CLOSED` continuam a ser usados.
+* Para `coaps://`, "ligado" só passa a verdadeiro depois do handshake. Sem resposta em 30 s, a sessão é fechada e tentada de novo 10 s depois; com a PSK errada, o servidor recusa o handshake e as leituras ficam pendentes no cartão.
+* Um erro DTLS ou um NACK dentro de um *handler* da libcoap só marca a sessão para fechar (`s_drop_session`); o fecho é feito no ciclo da `coap_io_task`, fora da libcoap.
+
+### 2. Troca de transporte em execução (RF13)
+* A telemetria subscreve `CONFIG_EVENT` (ADR 0011). Quando o URI muda (ou a PSK, com o mesmo URI), a `telemetry_task`: pára o transporte atual, descarta a janela de envios sem confirmação e arranca o transporte do novo URI.
+* O `stop()` dos transportes passou a ser **síncrono**: no CoAP, a `coap_io_task` termina a libcoap e sai antes de o `stop()` voltar; no MQTT, o cliente é destruído. Depois do `stop()` não há mais avisos do transporte antigo.
+* **Sem perda de registos:** os pendentes estão no cartão e o cursor só avança com confirmação. Os registos que estavam em voo são reenviados pelo novo transporte (*at-least-once*; o servidor elimina duplicados pelo `seq`).
+* A `telemetry_task` arranca sempre, mesmo sem URI válido, para poder iniciar o transporte quando a configuração chegar (BLE ou ficheiro).
+
+### 3. Configuração recebida pela telemetria (RF7')
+* `transport_callbacks_t` ganhou `on_command(data, len)` e o `start()` recebe o caminho de comando.
+* **MQTT:** em cada ligação o nó subscreve `econode/1036/config/set` (QoS 1). Uma mensagem completa nesse tópico é entregue ao `config` com `config_submit_json()` (ver ADR 0011).
+* **CoAP:** o nó é só cliente, por isso o servidor não lhe consegue enviar configuração. Fica para o recurso CoAP do nó que vai ser criado com o RF14 (Observe). Até lá, em CoAP a configuração muda por BLE.
+* **Eco:** a cada ligação e a cada alteração, a telemetria envia o estado da configuração para `econode/1036/config/state` (MQTT) ou `/econode/1036/config/state` (POST CON). O eco não é um registo da fila: o seu identificador é tratado à parte e, se não for confirmado, volta a ser enviado.
+
+### 4. Servidor de teste
+* `tools/coap_server.py` passou a servir também `coaps://` com a opção `--key`, usando a biblioteca `python-mbedtls` (só tem versões compiladas para Windows até ao Python 3.12; com 3.13 ou mais recente usa-se `py -3.12`).
+* O DTLS usa **um único socket UDP** e uma máquina de estados MbedTLS por cliente (IP:porta). A API de sockets da biblioteca abre um segundo socket na mesma porta por cliente, o que no Windows fazia os dados chegarem ao socket errado.
+* Responde também a `/econode/1036/config/state` (eco); antes respondia 4.04 e o nó tratava isso como falha do servidor.
+* Windows: regras de entrada UDP 5683 e 5684 e o hotspot como rede **Privada**.
+
+### Consequências
+* O RF12 fica completo (`coap://` e `coaps://`), o RF15 cumprido e o RF13 cumprido para mudanças de URI vindas de qualquer origem.
+* O handshake DTLS acrescenta tempo à primeira mensagem de cada sessão; a medir no RF16 (tempo de restabelecimento).
+* Configuração por CoAP depende do RF14.
