@@ -27,3 +27,8 @@ Criar uma `dispatcher_task` que lê do Message Buffer e entrega cópias da amost
 * **Sem cartão**, as entradas de log também são descartadas e contadas (antes ficavam na fila até a encher). Ao remontar, é escrita no audit.log uma entrada com o número de amostras e de entradas de log perdidas.
 Uma fila só pode entrar numa QueueSet vazia: as entradas de log geradas durante o arranque são retiradas e reenviadas em storage_start_task().
 * **display_task:** deixa o timeout de 250 ms. Espera numa QueueSet com a sua fila de amostras e um semáforo binário dado pelo system_status quando o estado muda (ver ADR 0006).
+
+## Atualização 2026-12-01: consumidor `live` (RF14)
+* Novo consumidor do dispatcher, `live`, com fila de 2 posições, passado à telemetria em `telemetry_start(live_queue)`. Serve só para os observadores CoAP: a telemetria fica com a leitura mais recente e descarta as outras.
+* É subscrito **antes** do `storage`: o dispatcher entrega pela ordem de subscrição, por isso a leitura já está na fila `live` quando o `storage` acorda a telemetria depois de gravar no cartão.
+* Fica com 4 dos 6 consumidores possíveis (`SAMPLE_HUB_MAX_SUBSCRIBERS`).

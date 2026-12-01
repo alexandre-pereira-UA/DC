@@ -92,3 +92,33 @@ Requisitos acrescentados a este ADR: RF13, RF15, RNF6'.
 * O RF12 fica completo (`coap://` e `coaps://`), o RF15 cumprido e o RF13 cumprido para mudanças de URI vindas de qualquer origem.
 * O handshake DTLS acrescenta tempo à primeira mensagem de cada sessão; a medir no RF16 (tempo de restabelecimento).
 * Configuração por CoAP depende do RF14.
+
+## Atualização 2026-12-01: recurso observável no nó (RF14) e configuração por CoAP (RF7')
+Requisitos acrescentados a este ADR: RF14, RF7'.
+Estado: implementado, por validar na placa.
+
+### Decisão
+1. **O nó é também servidor CoAP**, no mesmo contexto da libcoap e na mesma `coap_io_task` do cliente: continua a haver uma única tarefa a usar a libcoap, sem mutex à volta da biblioteca.
+2. **O esquema acompanha o URI de telemetria:** com `coap://` o nó escuta em UDP 5683; com `coaps://` escuta só em DTLS 5684, com a mesma PSK do `config.json` (`coap_context_set_psk2()`, *hint* `econode`). Assim, com `coaps://` não há nenhuma forma de aceder ao nó sem a chave (RF15).
+3. **`/econode/1036/data`, observável (RFC 7641):**
+    * `GET` devolve a leitura mais recente em JSON (o mesmo formato da telemetria); `5.03` se ainda não houver leituras;
+    * `GET` com `Observe: 0` regista o cliente (a libcoap trata da opção Observe e do número de sequência das notificações);
+    * cada leitura nova chama `coap_resource_notify_observers()`. As notificações são **CON** (`COAP_RESOURCE_FLAGS_NOTIFY_CON`): cada uma tem ACK e retransmissão, e um observador que deixa de responder é removido pela libcoap;
+    * funciona com o servidor de telemetria em baixo: as notificações não dependem da fila do cartão.
+4. **`/econode/1036/config`:**
+    * `PUT` com JSON entra no mesmo `config_submit_json()` do MQTT (validação e ensaio de 60 s do ADR 0011). Responde `2.04` quando a mensagem é aceite para validação; o resultado (`applied`, `rejected` com o motivo) fica no eco;
+    * `GET` devolve o eco (`config_build_echo()`), sem segredos (RNF6').
+5. **Origem das leituras:** o dispatcher tem um novo consumidor, `live` (ver ADR 0003). A `telemetry_task` fica só com a mais recente e passa-a ao transporte por `transport_t.live()` (NULL no MQTT). O CoAP copia-a para uma fila de 2 posições lida pela `coap_io_task`; se estiver cheia, descarta-se a mais antiga.
+6. Sem sessão cliente, a `coap_io_task` continua a chamar `coap_io_process()` (espera de 1 s) para servir os observadores.
+
+### Alternativas consideradas
+* **Tarefa própria para o servidor CoAP.** Duas tarefas a usar a mesma libcoap obrigariam a proteger todas as chamadas; a libcoap não é segura entre tarefas.
+* **Notificações NON.** Mais leves, mas o nó não saberia se o observador as recebeu nem quando o remover.
+* **Endpoint `coap://` sempre aberto, mesmo com `coaps://`.** Deixaria a configuração alterável sem PSK.
+
+### Consequências
+* Com `coap://`, o `PUT /config` não tem autenticação: qualquer pessoa na rede pode mudar a configuração. Para demonstração e para uso real deve usar-se `coaps://`.
+* As notificações saem do nó para a porta do cliente: no PC, a firewall tem de deixar entrar UDP para o programa cliente.
+* Mais RAM por observador e por sessão DTLS de servidor.
+* `CONFIG_COAP_SERVER_SUPPORT=y` no `sdkconfig.defaults`.
+* Cliente de teste: `tools/coap_client.py` (`observe`, `get`, `put`, com `coap://` ou `coaps://` e `--key`).

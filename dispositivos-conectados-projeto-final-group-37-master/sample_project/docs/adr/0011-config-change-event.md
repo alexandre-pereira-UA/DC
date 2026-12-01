@@ -51,3 +51,7 @@ Requisitos acrescentados a este ADR: RF7', RF13, RNF6'.
 * O `config` passa a ter uma tarefa e a depender de `esp_timer`.
 * A configuração deixa de poder ser alterada em execução sem cartão SD (não há persistência).
 * O `config.json` no cartão contém a password e a PSK: o ficheiro não é uma interface do nó, mas não pode ir para o repositório.
+
+## Atualização 2026-12-01
+* A configuração pelo canal de telemetria passa a existir também em CoAP: `PUT /econode/1036/config` entra no mesmo `config_submit_json()` (ver ADR 0018). O RF7' deixa de depender do transporte ativo.
+* O `wifi_manager` reage a `CONFIG_CHANGED` (versão do RF10): uma mudança de SSID ou password em execução, e a reversão do ensaio de 60 s, mudam de facto a rede a que o nó está ligado.
