@@ -91,6 +91,9 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(sample_hub_init(MSG_BUFFER_CAPACITY_SAMPLES));
 
+    QueueHandle_t live_queue = sample_hub_subscribe("live", 2);   /* RF14: observadores CoAP */
+    assert(live_queue != NULL);
+
     QueueHandle_t display_queue = sample_hub_subscribe("display", DISPLAY_QUEUE_LEN);
     assert(display_queue != NULL);
     ESP_ERROR_CHECK(display_start(display_queue));
@@ -105,7 +108,7 @@ void app_main(void) {
         ESP_LOGE(TAG, "BLE failed to start: running without BLE");
     }
 
-    if (telemetry_start() != ESP_OK) {
+    if (telemetry_start(live_queue) != ESP_OK) {
         ESP_LOGE(TAG, "Telemetry failed to start: running without telemetry");
     }
     

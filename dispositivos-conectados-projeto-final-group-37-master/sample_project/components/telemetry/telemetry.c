@@ -50,6 +50,7 @@ static volatile uint32_t s_epoch = 0;
 static volatile bool s_reconfigure = false;        /* RF13: CONFIG_CHANGED recebido */
 static volatile bool s_echo_pending = false;       /* RF7': eco por enviar */
 static volatile int s_echo_id = -1;
+static QueueHandle_t s_live_queue = NULL;          /* RF14: cópia de cada leitura nova (dispatcher) */
 
 /* ------------------------------------- payloads -------------------------------------------- */
 
@@ -254,6 +255,22 @@ static void apply_transport_config(void) {
              (unsigned long)storage_get_pending_count());
 }
 
+/* RF14: a leitura mais recente vai para o transporte (CoAP: notifica os observadores).
+ * Independente do servidor de telemetria estar ligado. */
+static void forward_live(void) {
+    sensor_sample_t sample;
+    bool have = false;
+    while (s_live_queue && xQueueReceive(s_live_queue, &sample, 0) == pdTRUE) {
+        have = true;                                /* fica só a mais recente */
+    }
+    if (!have || s_transport == NULL || s_transport->live == NULL) return;
+    char *json = build_telemetry_payload(&sample);
+    if (json) {
+        s_transport->live(json, strlen(json));
+        cJSON_free(json);
+    }
+}
+
 /* ------------------------------------- tarefa ---------------------------------------------- */
 
 static void telemetry_task(void *arg) {
@@ -271,6 +288,7 @@ static void telemetry_task(void *arg) {
             seen_epoch = s_epoch;
             reset_inflight();
         }
+        forward_live();
         process_acks();
         send_echo();
         send_pending();
@@ -345,7 +363,8 @@ static void on_config_event(void *arg, esp_event_base_t base, int32_t id, void *
     if (s_task) xTaskNotifyGive(s_task);
 }
 
-esp_err_t telemetry_start(void) {
+esp_err_t telemetry_start(QueueHandle_t live_queue) {
+    s_live_queue = live_queue;
     s_ack_queue = xQueueCreate(ACK_QUEUE_LEN, sizeof(int));
     if (!s_ack_queue) return ESP_ERR_NO_MEM;
 

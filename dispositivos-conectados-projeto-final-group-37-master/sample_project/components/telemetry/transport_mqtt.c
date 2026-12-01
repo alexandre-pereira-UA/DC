@@ -127,4 +127,5 @@ const transport_t transport_mqtt = {
     .start = mqtt_start,
     .stop = mqtt_stop,
     .send = mqtt_send,
+    .live = NULL
 };

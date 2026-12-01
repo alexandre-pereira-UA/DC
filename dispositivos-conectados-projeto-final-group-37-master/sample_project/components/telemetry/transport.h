@@ -19,6 +19,8 @@ typedef struct {
     esp_err_t (*start)(const char *uri, const char *cmd_path, const transport_callbacks_t *cb);
     void      (*stop)(void);                                   /* síncrono: ao voltar já não há callbacks */
     int       (*send)(const char *path, const char *payload, size_t len);
+    /* RF14: leitura mais recente, para observadores (NULL se o transporte não tiver) */
+    void      (*live)(const char *payload, size_t len);
 } transport_t;
 
 extern const transport_t transport_mqtt;
