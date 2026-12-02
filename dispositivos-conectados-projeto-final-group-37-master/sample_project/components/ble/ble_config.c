@@ -98,32 +98,61 @@ static int append_versioned_text(struct os_mbuf *om, const char *text) {
     return os_mbuf_append(om, text, strlen(text)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t min_len,
-                            uint16_t max_len, uint16_t *out_len) {
-    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);       
-    if (len < min_len || len > max_len) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-    if (ble_hs_mbuf_to_flat(ctxt->om, buf, max_len, out_len) != 0) return BLE_ATT_ERR_UNLIKELY;
-    if (buf[0] != BLE_CONFIG_FORMAT_VERSION) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-    return 0;
+/* Formato v1 de escrita, em duas formas equivalentes (ADR 0015):
+ *   binário: 0x01 + valor            (ex.: 01 4D 65 75 = "Meu")
+ *   texto:   "1:" + valor em UTF-8   (ex.: 1:Meu)  -> nRF Connect com o tipo TEXT
+ * Devolve em val/val_len o valor sem o prefixo e em is_text a forma usada. */
+static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t buf_size,
+                            uint16_t max_value, const uint8_t **val, uint16_t *val_len, bool *is_text) {
+    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+    if (len == 0 || len > buf_size - 1) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, buf_size - 1, &len) != 0) return BLE_ATT_ERR_UNLIKELY;
+    buf[len] = '\0';
+
+    if (buf[0] == BLE_CONFIG_FORMAT_VERSION) {
+        *val = buf + 1;
+        *val_len = len - 1;
+        *is_text = false;
+    } else if (len >= 2 && buf[0] == '0' + BLE_CONFIG_FORMAT_VERSION && buf[1] == ':') {
+        *val = buf + 2;
+        *val_len = len - 2;
+        *is_text = true;
+    } else {
+        return BLE_ATT_ERR_VALUE_NOT_ALLOWED;          /* versão desconhecida */
+    }
+    return (*val_len <= max_value) ? 0 : BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }
 
-static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *buf, uint16_t len) {
+static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *val, uint16_t val_len) {
+    if (val_len >= dest_size) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     xSemaphoreTake(s_stage_mutex, portMAX_DELAY);
-    memcpy(dest, buf + 1, len - 1);                 
-    dest[len - 1] = '\0';
+    memcpy(dest, val, val_len);
+    dest[val_len] = '\0';
     *flag = true;
     xSemaphoreGive(s_stage_mutex);
-    (void)dest_size;
     return 0;
 }
 
+/* "30" -> 30; só dígitos, 1..3600 */
+static bool parse_period_text(const uint8_t *val, uint16_t len, uint16_t *out) {
+    if (len == 0 || len > 4) return false;
+    uint32_t v = 0;
+    for (uint16_t i = 0; i < len; i++) {
+        if (!isdigit(val[i])) return false;
+        v = v * 10 + (val[i] - '0');
+    }
+    *out = (uint16_t)v;
+    return true;
+}
 
 static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                             struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)conn_handle; (void)attr_handle;
     int chr = (int)(intptr_t)arg;
-    uint8_t buf[1 + URI_MAX_LEN + 1];   
-    uint16_t len = 0;
+    uint8_t buf[2 + URI_MAX_LEN + 1];
+    const uint8_t *val = NULL;
+    uint16_t val_len = 0;
+    bool is_text = false;
     int rc;
 
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
@@ -133,15 +162,14 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 uint8_t value[3] = { BLE_CONFIG_FORMAT_VERSION, (uint8_t)(period & 0xFF), (uint8_t)(period >> 8) };
                 return os_mbuf_append(ctxt->om, value, sizeof(value)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
             }
-            case CHR_SSID:
-                rc = read_write_value(ctxt, buf, 2, 1 + SSID_MAX_LEN, &len);
-                if (rc != 0) return rc;
-                ESP_LOGI(TAG, "SSID staged (%u characters): waiting for apply", (unsigned)(len - 1));
-                return stage_text(s_staged_ssid, sizeof(s_staged_ssid), &s_has_ssid, buf, len);
+            case CHR_SSID: {
+                char ssid[SSID_MAX_LEN + 1] = {0};
+                config_get_wifi_ssid(ssid, sizeof(ssid));
+                return append_versioned_text(ctxt->om, ssid);
+            }
             case CHR_URI: {
                 char uri[URI_MAX_LEN + 1] = {0};
                 config_get_telemetry_uri(uri, sizeof(uri));
-                ESP_LOGI(TAG, "URI staged: waiting for apply");
                 return append_versioned_text(ctxt->om, uri);
             }
             case CHR_STATUS: {
@@ -149,7 +177,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 return os_mbuf_append(ctxt->om, value, sizeof(value)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
             }
             default:
-                return BLE_ATT_ERR_READ_NOT_PERMITTED;  
+                return BLE_ATT_ERR_READ_NOT_PERMITTED;   /* a password nunca se lê (RNF6) */
         }
     }
 
@@ -157,36 +185,48 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
 
     switch (chr) {
         case CHR_PERIOD: {
-            rc = read_write_value(ctxt, buf, 3, 3, &len);
+            rc = read_write_value(ctxt, buf, sizeof(buf), 4, &val, &val_len, &is_text);
             if (rc != 0) return rc;
-            uint16_t period = (uint16_t)(buf[1] | (buf[2] << 8));
+            uint16_t period = 0;
+            if (is_text) {
+                if (!parse_period_text(val, val_len, &period)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            } else {
+                if (val_len != 2) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+                period = (uint16_t)(val[0] | (val[1] << 8));       /* uint16 little-endian */
+            }
             if (period < 1 || period > 3600) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
             ble_config_cmd_t cmd = { .type = CMD_SET_PERIOD, .value = period };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
         case CHR_SSID:
-            rc = read_write_value(ctxt, buf, 2, 1 + SSID_MAX_LEN, &len);
+            rc = read_write_value(ctxt, buf, sizeof(buf), SSID_MAX_LEN, &val, &val_len, &is_text);
             if (rc != 0) return rc;
-            return stage_text(s_staged_ssid, sizeof(s_staged_ssid), &s_has_ssid, buf, len);
+            if (val_len == 0) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            ESP_LOGI(TAG, "SSID staged (%u characters): waiting for apply", (unsigned)val_len);
+            return stage_text(s_staged_ssid, sizeof(s_staged_ssid), &s_has_ssid, val, val_len);
         case CHR_PASS:
-            rc = read_write_value(ctxt, buf, 1, 1 + PASS_MAX_LEN, &len);
-            if (rc != 0) return rc;
-            if (len - 1 != 0 && (len - 1 < 8 || len - 1 > 63)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)(len - 1));   
-            rc = stage_text(s_staged_pass, sizeof(s_staged_pass), &s_has_pass, buf, len);
+            rc = read_write_value(ctxt, buf, sizeof(buf), PASS_MAX_LEN, &val, &val_len, &is_text);
+            if (rc == 0 && val_len != 0 && (val_len < 8 || val_len > 63)) rc = BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            if (rc == 0) {
+                ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)val_len);   /* nunca o valor */
+                rc = stage_text(s_staged_pass, sizeof(s_staged_pass), &s_has_pass, val, val_len);
+            }
             memset(buf, 0, sizeof(buf));
             return rc;
         case CHR_URI:
-            rc = read_write_value(ctxt, buf, 2, 1 + URI_MAX_LEN, &len);
+            rc = read_write_value(ctxt, buf, sizeof(buf), URI_MAX_LEN, &val, &val_len, &is_text);
             if (rc != 0) return rc;
-            buf[len] = '\0';
-            if (!config_uri_is_supported((const char *)buf + 1)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            return stage_text(s_staged_uri, sizeof(s_staged_uri), &s_has_uri, buf, len);
+            if (!config_uri_is_supported((const char *)val)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            ESP_LOGI(TAG, "URI staged: waiting for apply");
+            return stage_text(s_staged_uri, sizeof(s_staged_uri), &s_has_uri, val, val_len);
         case CHR_COMMAND: {
-            rc = read_write_value(ctxt, buf, 2, 2, &len);
+            rc = read_write_value(ctxt, buf, sizeof(buf), 8, &val, &val_len, &is_text);
             if (rc != 0) return rc;
-            if (buf[1] != CMD_APPLY_NETWORK) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            if (!s_has_ssid) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;  
+            bool apply = is_text ? ((val_len == 1 && val[0] == '1') ||
+                                    (val_len == 5 && strncmp((const char *)val, "apply", 5) == 0))
+                                 : (val_len == 1 && val[0] == CMD_APPLY_NETWORK);
+            if (!apply) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            if (!s_has_ssid) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;   /* falta o SSID */
             ble_config_cmd_t cmd = { .type = CMD_APPLY };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
@@ -198,6 +238,9 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
 
 #define CFG_RW   (BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN | \
                   BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
+
+
+
 #define CFG_WO   (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
 #define CFG_RN   (BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY)
 

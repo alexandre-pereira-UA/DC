@@ -101,9 +101,12 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
     for (;;) {
         int32_t remaining = (int32_t)(*next_sample - xTaskGetTickCount());
         if (remaining <= 0) return;
-        if (ulTaskNotifyTake(pdTRUE, (TickType_t)remaining) > 0) {
-            *next_sample = last_sample + sampling_period_ticks();
-            ESP_LOGI(TAG, "Sampling period changed to %lu s", (unsigned long)config_get_sampling_period());
+                if (ulTaskNotifyTake(pdTRUE, (TickType_t)remaining) > 0) {
+            TickType_t new_next = last_sample + sampling_period_ticks();
+            if (new_next != *next_sample) {               /* só se o período mudou mesmo */
+                *next_sample = new_next;
+                ESP_LOGI(TAG, "Sampling period changed to %lu s", (unsigned long)config_get_sampling_period());
+            }
         }
     }
 }

@@ -14,6 +14,7 @@
 static const char *TAG = "WIFI_MGR";
 
 #define WIFI_RECONNECT_INTERVAL_MS  5000
+#define PROVISIONING_RETRY_MS       30000  /* RF10: password recusada -> tenta de vez em quando */
 #define WIFI_AUTH_FAIL_LIMIT        3      /* consecutive rejections before provisioning (RF10) */
 
 static esp_netif_t *s_sta_netif = NULL;
@@ -23,6 +24,7 @@ static bool s_wifi_started = false;
 static bool s_associated = false;          /* associated with an AP (may still lack an IP) */
 static bool s_retry_enabled = false;       /* false while waiting for config in provisioning */
 static bool s_reconfigure_pending = false; /* new credentials: apply after the disconnect event */
+static bool s_slow_retry = false;          /* provisioning by rejected password: keep trying slowly */
 static uint32_t s_auth_failures = 0;
 
 /* Reasons that mean "wrong credentials", not "AP temporarily absent" */
@@ -40,6 +42,23 @@ static void enter_provisioning(const char *why) {
     system_status_set(SYS_STATUS_PROVISIONING);
     ESP_LOGW(TAG, "Provisioning mode: %s", why);
     oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_PROVISIONING, why);
+}
+
+static void start_slow_retry(void) {
+    s_slow_retry = true;
+    if (s_reconnect_timer) {
+        xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(PROVISIONING_RETRY_MS), 0);
+        xTimerStart(s_reconnect_timer, 0);
+    }
+    ESP_LOGW(TAG, "Retrying the stored credentials every %d s", PROVISIONING_RETRY_MS / 1000);
+}
+
+static void stop_slow_retry(void) {
+    s_slow_retry = false;
+    if (s_reconnect_timer) {
+        xTimerChangePeriod(s_reconnect_timer, pdMS_TO_TICKS(WIFI_RECONNECT_INTERVAL_MS), 0);
+        xTimerStop(s_reconnect_timer, 0);
+    }
 }
 
 /* Fills the station config from the config module; the caller wipes it after use */
@@ -74,6 +93,7 @@ static bool driver_matches_config(void) {
 
 /* Connects with the credentials in config, at boot or after provisioning (lab: Wi-Fi, 2.4) */
 static void apply_network_config(void) {
+    stop_slow_retry();
     if (!config_has_valid_wifi()) {
         enter_provisioning("No valid Wi-Fi credentials");
         return;
@@ -106,7 +126,7 @@ static void apply_network_config(void) {
 
 static void reconnect_timer_cb(TimerHandle_t timer) {
     (void)timer;
-    if (s_retry_enabled) esp_wifi_connect();
+    if (s_retry_enabled || s_slow_retry) esp_wifi_connect();
 }
 
 /* CONFIG_CHANGED (ADR 0011): react only if the network part of the config changed,
@@ -145,7 +165,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
                     esp_wifi_connect();
                     break;
                 }
-                if (!s_retry_enabled) break;           /* provisioning: wait for new config */
+                if (!s_retry_enabled) {                /* provisioning */
+                    if (s_slow_retry && s_reconnect_timer) xTimerStart(s_reconnect_timer, 0);
+                    break;
+                }          /* provisioning: wait for new config */
 
                 if (is_auth_failure(info->reason)) {
                     s_auth_failures++;
@@ -155,6 +178,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
                         system_status_set(SYS_STATUS_WIFI_AUTH_FAIL);
                         oplog_log(OPLOG_LEVEL_ERROR, OPLOG_WIFI_AUTH_FAILED, "Wi-Fi credentials rejected");
                         enter_provisioning("Wi-Fi credentials rejected by the AP");
+                        start_slow_retry();
                         break;
                     }
                 } else {
@@ -174,7 +198,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         bool was_provisioning = (system_status_get() & SYS_STATUS_PROVISIONING) != 0;
         s_is_connected = true;
         s_auth_failures = 0;
-        if (s_reconnect_timer) xTimerStop(s_reconnect_timer, 0);
+        stop_slow_retry();
         system_status_clear(SYS_STATUS_WIFI_CONNECTING | SYS_STATUS_WIFI_AUTH_FAIL);
         system_status_set(SYS_STATUS_WIFI_UP);
         ESP_LOGI(TAG, "IPv4 acquired: " IPSTR, IP2STR(&event->ip_info.ip));
