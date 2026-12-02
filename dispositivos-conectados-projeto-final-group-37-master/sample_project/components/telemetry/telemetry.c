@@ -99,6 +99,14 @@ static void make_path(char *out, size_t len, const char *suffix) {
     snprintf(out, len, "%s%s", base, suffix);
 }
 
+static const char *label_for(const char *uri) {
+    if (strncmp(uri, "coaps://", 8) == 0) return "CoAPS";
+    if (strncmp(uri, "coap://", 7) == 0)  return "CoAP";
+    if (strncmp(uri, "ws://", 5) == 0)    return "MQTT/WS";
+    if (strncmp(uri, "mqtt://", 7) == 0)  return "MQTT";
+    return "?";
+}
+
 static int publish_sample(const sensor_sample_t *sample) {
     char topic[96];
     make_path(topic, sizeof(topic), "data");
@@ -113,7 +121,7 @@ static int publish_sample(const sensor_sample_t *sample) {
     if (msg_id < 0) return -1;
 
     ESP_LOGI(TAG, "Sent seq %lu (id %d) over %s, waiting for confirmation",
-             (unsigned long)sample->seq, msg_id, s_transport->name);
+            (unsigned long)sample->seq, msg_id, label_for(s_uri));
     return msg_id;
 }
 
@@ -227,7 +235,7 @@ static void apply_transport_config(void) {
 
     const transport_t *next = transport_for(uri);
     if (s_transport != NULL) {
-        ESP_LOGI(TAG, "Telemetry URI changed: stopping %s", s_transport->name);
+        ESP_LOGI(TAG, "Telemetry URI changed: stopping %s", label_for(s_uri));
         s_transport->stop();
         s_transport = NULL;
         if (s_broker_connected) {
@@ -247,11 +255,11 @@ static void apply_transport_config(void) {
     make_path(cmd_path, sizeof(cmd_path), "config/set");
     esp_err_t err = next->start(uri, cmd_path, &s_callbacks);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "%s transport failed to start: %s", next->name, esp_err_to_name(err));
+        ESP_LOGE(TAG, "%s transport failed to start: %s", label_for(uri), esp_err_to_name(err));
         return;
     }
     s_transport = next;
-    ESP_LOGI(TAG, "Telemetry over %s (%lu records pending)", next->name,
+    ESP_LOGI(TAG, "Telemetry over %s (%lu records pending)", label_for(uri),
              (unsigned long)storage_get_pending_count());
 }
 

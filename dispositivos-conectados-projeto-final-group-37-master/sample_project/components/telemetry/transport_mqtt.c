@@ -6,15 +6,17 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_log.h"
+#include "esp_tls.h"
 #include <string.h>
 #include <stdio.h>
 
 static const char *TAG = "MQTT_TRANSPORT";
+static unsigned s_connect_failures = 0;    
 
 static esp_mqtt_client_handle_t s_client = NULL;
 static const transport_callbacks_t *s_cb = NULL;
 static bool s_started = false;
-static char s_cmd_topic[96] = "";          /* RF7': econode/<id>/config/set */
+static char s_cmd_topic[96] = "";          
 
 static bool mqtt_handles(const char *uri) {
     return uri && (strncmp(uri, "mqtt://", 7) == 0 || strncmp(uri, "ws://", 5) == 0);
@@ -26,6 +28,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 
     switch ((esp_mqtt_event_id_t)event_id) {
         case MQTT_EVENT_CONNECTED:
+            s_connect_failures = 0;
             if (s_cmd_topic[0] != '\0') {
                 /* clean session: subscreve-se de novo a cada ligação */
                 esp_mqtt_client_subscribe(s_client, s_cmd_topic, 1);
@@ -52,9 +55,24 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         case MQTT_EVENT_DISCONNECTED:
             s_cb->on_disconnected();
             break;
-        case MQTT_EVENT_ERROR:
-            ESP_LOGE(TAG, "MQTT client error");
+        case MQTT_EVENT_ERROR: {
+            /* Uma linha nossa em vez das 4 das bibliotecas; repete só de 10 em 10 tentativas */
+            s_connect_failures++;
+            if (s_connect_failures != 1 && s_connect_failures % 10 != 0) break;
+            esp_mqtt_error_codes_t *e = event->error_handle;
+            if (e && e->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
+                ESP_LOGW(TAG, "Broker refused the connection (code %d)", e->connect_return_code);
+            } else if (e && e->esp_tls_last_esp_err == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT) {
+                ESP_LOGW(TAG, "Broker not reachable (timeout)"
+                              "Retrying (%u attempts)", s_connect_failures);
+            } else if (e && e->esp_transport_sock_errno != 0) {
+                ESP_LOGW(TAG, "Cannot connect to the broker (socket error %d). Retrying (%u attempts)",
+                         e->esp_transport_sock_errno, s_connect_failures);
+            } else {
+                ESP_LOGW(TAG, "MQTT connection error. Retrying (%u attempts)", s_connect_failures);
+            }
             break;
+        }
         default:
             break;
     }
@@ -76,6 +94,11 @@ static void on_wifi_lost(void *arg, esp_event_base_t base, int32_t event_id, voi
 }
 
 static esp_err_t mqtt_start(const char *uri, const char *cmd_path, const transport_callbacks_t *cb) {
+    esp_log_level_set("esp-tls", ESP_LOG_NONE);
+    esp_log_level_set("transport_base", ESP_LOG_NONE);
+    esp_log_level_set("transport", ESP_LOG_NONE);
+    esp_log_level_set("mqtt_client", ESP_LOG_NONE);
+    s_connect_failures = 0;
     if (!mqtt_handles(uri) || cb == NULL) return ESP_ERR_INVALID_ARG;
     s_cb = cb;
     snprintf(s_cmd_topic, sizeof(s_cmd_topic), "%s", cmd_path ? cmd_path : "");

@@ -25,6 +25,7 @@ static bool s_associated = false;          /* associated with an AP (may still l
 static bool s_retry_enabled = false;       /* false while waiting for config in provisioning */
 static bool s_reconfigure_pending = false; /* new credentials: apply after the disconnect event */
 static bool s_slow_retry = false;          /* provisioning by rejected password: keep trying slowly */
+static bool s_wifi_was_up = true;          /* audit.log: regista só a 1.ª desconexão */
 static uint32_t s_auth_failures = 0;
 
 /* Reasons that mean "wrong credentials", not "AP temporarily absent" */
@@ -41,7 +42,9 @@ static void enter_provisioning(const char *why) {
     system_status_clear(SYS_STATUS_WIFI_CONNECTING);
     system_status_set(SYS_STATUS_PROVISIONING);
     ESP_LOGW(TAG, "Provisioning mode: %s", why);
-    oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_PROVISIONING, why);
+    char msg[80];
+    snprintf(msg, sizeof(msg), "Provisioning mode: %s", why);
+    oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_PROVISIONING, msg);
 }
 
 static void start_slow_retry(void) {
@@ -186,7 +189,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
                     ESP_LOGW(TAG, "Disconnected (reason %d): retrying in %d ms", info->reason,
                              WIFI_RECONNECT_INTERVAL_MS);
                 }
-                oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_DISCONNECTED, "Wi-Fi disconnected. Reconnecting...");
+                if (s_wifi_was_up) {                   /* só a primeira, não cada tentativa */
+                    oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_DISCONNECTED, "Wi-Fi disconnected. Reconnecting...");
+                    s_wifi_was_up = false;
+                }
                 if (s_reconnect_timer) xTimerStart(s_reconnect_timer, 0);
                 break;
             }
@@ -203,6 +209,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         system_status_set(SYS_STATUS_WIFI_UP);
         ESP_LOGI(TAG, "IPv4 acquired: " IPSTR, IP2STR(&event->ip_info.ip));
         oplog_log(OPLOG_LEVEL_INFO, OPLOG_WIFI_CONNECTED, "Wi-Fi connected and IPv4 acquired");
+        s_wifi_was_up = true;
 
         /* Provisioning ends only when the whole network config is valid (Wi-Fi + server URI) */
         if (was_provisioning && config_has_valid_network()) {

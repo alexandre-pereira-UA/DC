@@ -182,6 +182,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
 
     if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    ESP_LOGI(TAG, "Write on characteristic %d (%u bytes)", chr, (unsigned)OS_MBUF_PKTLEN(ctxt->om));
 
     switch (chr) {
         case CHR_PERIOD: {
@@ -226,7 +227,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                                     (val_len == 5 && strncmp((const char *)val, "apply", 5) == 0))
                                  : (val_len == 1 && val[0] == CMD_APPLY_NETWORK);
             if (!apply) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            if (!s_has_ssid) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;   /* falta o SSID */
+            if (!s_has_ssid && !s_has_pass && !s_has_uri) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;  /* nada a aplicar */  /* falta o SSID */
             ble_config_cmd_t cmd = { .type = CMD_APPLY };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
@@ -331,16 +332,26 @@ void ble_config_process_next_cmd(void) {
     }
 
     char ssid[SSID_MAX_LEN + 1], pass[PASS_MAX_LEN + 1], uri[URI_MAX_LEN + 1];
-    bool has_pass, has_uri;
+    bool has_ssid, has_pass, has_uri;
     xSemaphoreTake(s_stage_mutex, portMAX_DELAY);
     memcpy(ssid, s_staged_ssid, sizeof(ssid));
     memcpy(pass, s_staged_pass, sizeof(pass));
     memcpy(uri, s_staged_uri, sizeof(uri));
+    has_ssid = s_has_ssid;
     has_pass = s_has_pass;
     has_uri = s_has_uri;
     xSemaphoreGive(s_stage_mutex);
 
-    esp_err_t err = config_set_network(ssid, has_pass ? pass : "", has_uri ? uri : NULL);
+    /* O que não foi escrito mantém o valor atual (ex.: mudar só o URI, RF7').
+     * SSID novo sem password = rede aberta, como antes. */
+    if (!has_ssid) {
+        config_get_wifi_ssid(ssid, sizeof(ssid));
+        if (!has_pass) config_get_wifi_pass(pass, sizeof(pass));
+    } else if (!has_pass) {
+        pass[0] = '\0';
+    }
+
+    esp_err_t err = config_set_network(ssid, pass, has_uri ? uri : NULL);
     memset(pass, 0, sizeof(pass));                    
 
     if (err == ESP_OK) {
