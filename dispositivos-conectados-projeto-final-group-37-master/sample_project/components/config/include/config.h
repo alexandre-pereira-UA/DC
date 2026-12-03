@@ -30,7 +30,6 @@ typedef struct {
     uint8_t  min_duty_pct;
     uint16_t hysteresis_mv;
     uint16_t pot_full_scale_mv;
-    uint32_t screen_timeout_s;
     uint16_t screen_timeout_s;    /* RF11: apaga o ecrã sem atividade (0 = sempre aceso) */
 } backlight_config_t;
 

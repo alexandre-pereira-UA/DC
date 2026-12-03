@@ -51,6 +51,10 @@ typedef enum {
     OPLOG_CONFIG_CONFIRMED      = 7008,
     OPLOG_CONFIG_ROLLED_BACK    = 7009,
     OPLOG_TIME_SYNCED           = 8000,
+    OPLOG_POWER_MODE            = 9000,
+    OPLOG_POWER_LOW             = 9001,
+    OPLOG_POWER_EMPTY           = 9002,
+    OPLOG_POWER_MGMT            = 9003,
 } oplog_code_t;
 
 typedef struct {
