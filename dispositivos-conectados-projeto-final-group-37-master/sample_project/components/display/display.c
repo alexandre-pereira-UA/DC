@@ -35,7 +35,6 @@ static const char *TAG = "DISPLAY";
 #define VALUE_X         84
 #define ROW_TEMP_Y      31
 #define ROW_HUMD_Y      44
-#define ROW_PEND_Y      57      
 #define ROW_H           8       
 
 #define SPI_WAIT_MS     1000
