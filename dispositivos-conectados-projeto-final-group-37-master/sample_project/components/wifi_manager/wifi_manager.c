@@ -16,6 +16,7 @@ static const char *TAG = "WIFI_MGR";
 #define WIFI_RECONNECT_INTERVAL_MS  5000
 #define PROVISIONING_RETRY_MS       30000  /* RF10: password recusada -> tenta de vez em quando */
 #define WIFI_AUTH_FAIL_LIMIT        3      /* consecutive rejections before provisioning (RF10) */
+#define WIFI_LISTEN_INTERVAL        3      /* RF11: o rádio acorda 1 em cada 3 beacons */
 
 static esp_netif_t *s_sta_netif = NULL;
 static TimerHandle_t s_reconnect_timer = NULL;
@@ -72,6 +73,7 @@ static void load_sta_config(wifi_config_t *cfg) {
     cfg->sta.threshold.authmode = (cfg->sta.password[0] == '\0') ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
     cfg->sta.pmf_cfg.capable = true;
     cfg->sta.pmf_cfg.required = false;
+    cfg->sta.listen_interval = WIFI_LISTEN_INTERVAL;
 }
 
 static esp_err_t set_sta_config_from_config(void) {
@@ -116,6 +118,8 @@ static void apply_network_config(void) {
             return;
         }
         s_wifi_started = true;
+        esp_wifi_set_ps(WIFI_PS_MAX_MODEM);            /* RF11: o rádio dorme entre beacons */
+        esp_wifi_set_max_tx_power(52);                 /* RF11 + menos picos de corrente: 13 dBm */
     } else if (s_associated) {
         s_reconfigure_pending = true;                  /* finish in the STA_DISCONNECTED handler */
         esp_wifi_disconnect();
