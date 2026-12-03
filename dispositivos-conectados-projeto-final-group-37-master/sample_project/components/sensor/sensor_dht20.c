@@ -115,7 +115,7 @@ static void sensor_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
 
-    bool had_error = false;
+    bool had_error = (system_status_get() & SYS_STATUS_SENSOR_ERROR) != 0;
     TickType_t last_sample = xTaskGetTickCount();
     TickType_t next_sample = last_sample;             
 

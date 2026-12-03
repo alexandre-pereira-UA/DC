@@ -1,6 +1,7 @@
 #include "ble_gap.h"
 #include "ble_ess.h"
 #include "ble_config.h"
+#include "ble_battery.h"    
 #include "config.h"
 #include "system_status.h"
 #include "oplog.h"
@@ -14,6 +15,7 @@
 #include "services/gatt/ble_svc_gatt.h"
 #include <string.h>
 #include <stdio.h>
+
 
 static const char *TAG = "BLE_GAP";
 
@@ -151,7 +153,8 @@ static void start_advertising(void) {
     memset(&adv_params, 0, sizeof(adv_params));
     adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-
+    adv_params.itvl_min  = BLE_GAP_ADV_ITVL_MS(1000);  
+    adv_params.itvl_max  = BLE_GAP_ADV_ITVL_MS(1200);   
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, gap_event_cb, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Failed to start advertising; rc=%d", rc);
@@ -194,6 +197,7 @@ void ble_gap_init_stack(void) {
     ble_svc_gap_init();
     ble_svc_gatt_init();
     ble_ess_init();
+    ble_battery_init();    
     if (ble_config_init() != ESP_OK) {
         ESP_LOGE(TAG, "Configuration service not available (RF9/RF10)");
     }

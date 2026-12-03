@@ -26,13 +26,20 @@ static const char *TAG = "CONFIG";
 #define DEFAULT_POT_FULL_SCALE_MV        3300
 #define DEFAULT_BACKLIGHT_SCREEN_TIMEOUT_S 0
 
+#define DEFAULT_POWER_CAPACITY_MAH       1000    
+#define DEFAULT_POWER_START_PCT          100
+#define DEFAULT_POWER_TIME_SCALE         1
+
 #define CONFIG_TMP_PATH                  "/sdcard/config.tmp"
-#define CONFIG_BAK_PATH                  "/sdcard/config.bak"     /* última configuração de rede confirmada */
+#define CONFIG_BAK_PATH                  "/sdcard/config.bak"     
 #define CONFIG_BAK_TMP_PATH              "/sdcard/configbk.tmp"
 
-#define NETWORK_TRIAL_MS                 60000   /* RF7': 60 s para a nova rede ligar ao servidor */
+#define NETWORK_TRIAL_MS                 60000  
 #define SUBMIT_MAX_LEN                   1024
 #define CMD_QUEUE_LEN                    4
+
+#define DEFAULT_CONFIG_VERSION           1
+#define CONFIG_ECHO_FORMAT_VERSION       1   
 
 typedef struct {
     uint8_t  config_version;
@@ -44,9 +51,10 @@ typedef struct {
     char     wifi_ssid[33];
     char     wifi_pass[65];
     char     ntp_server[64];
-    char     coap_psk_identity[65];   /* RF15 */
-    char     coap_psk_key[65];        /* RF15, nunca sai do nó (RNF6') */
+    char     coap_psk_identity[65];  
+    char     coap_psk_key[65];        
     backlight_config_t backlight;
+    power_config_t power;
 } app_config_t;
 
 typedef enum { CMD_SUBMIT, CMD_CONFIRM, CMD_WAKE } cmd_type_t;
@@ -54,21 +62,19 @@ typedef enum { CMD_SUBMIT, CMD_CONFIRM, CMD_WAKE } cmd_type_t;
 typedef struct {
     cmd_type_t      type;
     config_source_t src;
-    char           *json;             /* CMD_SUBMIT: cópia alocada, libertada pela config_task */
+    char           *json;             
 } config_cmd_t;
 
 static app_config_t s_cfg;
-static SemaphoreHandle_t s_cfg_mutex = NULL;     /* protege s_cfg, o ensaio e a última alteração */
-static SemaphoreHandle_t s_commit_mutex = NULL;  /* uma alteração completa de cada vez (BLE vs telemetria) */
+static SemaphoreHandle_t s_cfg_mutex = NULL;     
+static SemaphoreHandle_t s_commit_mutex = NULL;  
 static SemaphoreHandle_t s_spi_mutex = NULL;
 static QueueHandle_t s_cmd_queue = NULL;
 static TaskHandle_t s_task = NULL;
 
-/* Ensaio de rede (RF7'): ativo entre a alteração e a primeira ligação ao servidor */
 static bool s_trial_active = false;
 static int64_t s_trial_deadline_us = 0;
 
-/* Última alteração, para o eco */
 static config_source_t s_last_src = CONFIG_SRC_FILE;
 static const char *s_last_result = "loaded";
 static char s_last_reason[64] = "";
@@ -77,7 +83,6 @@ static const char *const SOURCE_NAMES[] = { "file", "ble", "telemetry", "rollbac
 
 ESP_EVENT_DEFINE_BASE(CONFIG_EVENT);
 
-/* ------------------------------------------------------------------------------------------ */
 
 static void post_event(int32_t id) {
     esp_event_post(CONFIG_EVENT, id, NULL, 0, pdMS_TO_TICKS(100));
@@ -110,9 +115,11 @@ static void load_defaults(app_config_t *c) {
     c->backlight.hysteresis_mv     = DEFAULT_BACKLIGHT_HYSTERESIS_MV;
     c->backlight.pot_full_scale_mv = DEFAULT_POT_FULL_SCALE_MV;
     c->backlight.screen_timeout_s  = DEFAULT_BACKLIGHT_SCREEN_TIMEOUT_S;
+    c->power = (power_config_t){ .simulated = false, .capacity_mah = DEFAULT_POWER_CAPACITY_MAH,
+                                 .start_pct = DEFAULT_POWER_START_PCT, .time_scale = DEFAULT_POWER_TIME_SCALE,
+                                 .base_ma = 0, .wifi_ma = 0, .ble_ma = 0 };   
 }
 
-/* ---------------------------------- validação ---------------------------------------------- */
 
 static bool uri_scheme_ok(const char *uri) {
     static const char *const schemes[] = { "mqtt://", "ws://", "coap://", "coaps://" };
@@ -132,6 +139,13 @@ static const char *check_int(const cJSON *it, int min, int max, int *out) {
     return NULL;
 }
 
+static const char *check_num(const cJSON *it, double min, double max, double *out) {
+    if (!cJSON_IsNumber(it)) return "not a number";
+    if (it->valuedouble < min || it->valuedouble > max) return "out of range";
+    *out = it->valuedouble;
+    return NULL;
+}
+
 static const char *check_str(const cJSON *it, size_t cap, bool allow_empty, const char **out) {
     if (!cJSON_IsString(it)) return "not a string";
     size_t len = strlen(it->valuestring);
@@ -141,8 +155,7 @@ static const char *check_str(const cJSON *it, size_t cap, bool allow_empty, cons
     return NULL;
 }
 
-/* Erro num campo. strict: a mensagem inteira é rejeitada. Leniente (ficheiro no arranque):
- * o campo fica com o valor por omissão e continua-se, como na v1. */
+
 static bool field_error(bool strict, const char *key, const char *err, char *why, size_t why_len) {
     if (strict) {
         if (why) snprintf(why, why_len, "%s: %s", key, err);
@@ -166,18 +179,40 @@ static bool apply_backlight(const cJSON *obj, backlight_config_t *b, bool strict
         else if (strcmp(k, "min_duty_pct") == 0)      { err = check_int(it, 0, 50, &v);     if (!err) b->min_duty_pct = (uint8_t)v; }
         else if (strcmp(k, "hysteresis_mv") == 0)     { err = check_int(it, 0, 500, &v);    if (!err) b->hysteresis_mv = (uint16_t)v; }
         else if (strcmp(k, "pot_full_scale_mv") == 0) { err = check_int(it, 500, 3300, &v); if (!err) b->pot_full_scale_mv = (uint16_t)v; }
-        else if (strcmp(k, "screen_timeout_s") == 0)  { err = check_int(it, 0, 86400, &v); if (!err) b->screen_timeout_s = (uint32_t)v; }
-        else if (strict)                              { err = "unknown key"; }
+        else if (strcmp(k, "screen_timeout_s") == 0)  { err = check_int(it, 0, 65535, &v); if (!err) b->screen_timeout_s = (uint16_t)v; }        else if (strict)                              { err = "unknown key"; }
         if (err && !field_error(strict, k, err, why, why_len)) return false;
     }
     return true;
 }
 
-/**
- * Aplica os campos presentes em root sobre c.
- * strict = true (BLE/telemetria): campos de identidade e chaves desconhecidas são recusados e
- * qualquer erro rejeita tudo (c pode ficar meio alterado: o chamador trabalha sobre uma cópia).
- */
+
+static bool apply_power(const cJSON *obj, power_config_t *p, bool strict, char *why, size_t why_len) {
+    const cJSON *it;
+    cJSON_ArrayForEach(it, obj) {
+        const char *k = it->string;
+        const char *err = NULL;
+        int v = 0;
+        double d = 0;
+        if (k == NULL) continue;
+        if (strcmp(k, "source") == 0) {
+            if (!cJSON_IsString(it)) err = "not a string";
+            else if (strcmp(it->valuestring, "usb") == 0) p->simulated = false;
+            else if (strcmp(it->valuestring, "simulated") == 0) p->simulated = true;
+            else err = "must be usb or simulated";
+        }
+        else if (strcmp(k, "capacity_mah") == 0) { err = check_int(it, 1, 20000, &v); if (!err) p->capacity_mah = (uint16_t)v; }
+        else if (strcmp(k, "start_pct") == 0)    { err = check_int(it, 1, 100, &v);   if (!err) p->start_pct = (uint8_t)v; }
+        else if (strcmp(k, "time_scale") == 0)   { err = check_int(it, 1, 3600, &v);  if (!err) p->time_scale = (uint16_t)v; }
+        else if (strcmp(k, "base_ma") == 0)      { err = check_num(it, 0, 500, &d);   if (!err) p->base_ma = (float)d; }
+        else if (strcmp(k, "wifi_ma") == 0)      { err = check_num(it, 0, 500, &d);   if (!err) p->wifi_ma = (float)d; }
+        else if (strcmp(k, "ble_ma") == 0)       { err = check_num(it, 0, 500, &d);   if (!err) p->ble_ma = (float)d; }
+        else if (strict)                         { err = "unknown key"; }
+        if (err && !field_error(strict, k, err, why, why_len)) return false;
+    }
+    return true;
+}
+
+
 static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *why, size_t why_len) {
     const cJSON *it;
     cJSON_ArrayForEach(it, root) {
@@ -188,7 +223,7 @@ static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *
         if (k == NULL) continue;
 
         if (strcmp(k, "config_version") == 0) {
-            continue;                                         /* verificado à parte no arranque */
+            continue;                                         
         } else if (strcmp(k, "node_id") == 0) {
             if (strict) err = "read-only";
             else { err = check_int(it, 1, 65535, &v); if (!err) c->node_id = (uint16_t)v; }
@@ -224,6 +259,9 @@ static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *
         } else if (strcmp(k, "backlight") == 0) {
             if (!cJSON_IsObject(it)) err = "not an object";
             else if (!apply_backlight(it, &c->backlight, strict, why, why_len)) return false;
+        } else if (strcmp(k, "power") == 0) {                                   
+            if (!cJSON_IsObject(it)) err = "not an object";
+            else if (!apply_power(it, &c->power, strict, why, why_len)) return false;
         } else if (strict) {
             err = "unknown key";
         }
@@ -233,7 +271,6 @@ static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *
     return true;
 }
 
-/* Regras entre campos */
 static const char *check_consistency(const app_config_t *c) {
     if (strncmp(c->telemetry_uri, "coaps://", 8) == 0 &&
         (c->coap_psk_identity[0] == '\0' || c->coap_psk_key[0] == '\0')) {
@@ -258,9 +295,19 @@ static void copy_network(app_config_t *dst, const app_config_t *src) {
     memcpy(dst->coap_psk_key, src->coap_psk_key, sizeof(dst->coap_psk_key));
 }
 
-/* ---------------------------------- ficheiros ---------------------------------------------- */
 
-/* JSON completo para o cartão (inclui segredos: o ficheiro não é uma interface do nó) */
+static void add_power_json(cJSON *root, const power_config_t *p) {
+    cJSON *pw = cJSON_AddObjectToObject(root, "power");
+    if (!pw) return;
+    cJSON_AddStringToObject(pw, "source", p->simulated ? "simulated" : "usb");
+    cJSON_AddNumberToObject(pw, "capacity_mah", p->capacity_mah);
+    cJSON_AddNumberToObject(pw, "start_pct", p->start_pct);
+    cJSON_AddNumberToObject(pw, "time_scale", p->time_scale);
+    cJSON_AddNumberToObject(pw, "base_ma", p->base_ma);
+    cJSON_AddNumberToObject(pw, "wifi_ma", p->wifi_ma);
+    cJSON_AddNumberToObject(pw, "ble_ma", p->ble_ma);
+}
+
 static char *build_json(const app_config_t *c) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -283,12 +330,12 @@ static char *build_json(const app_config_t *c) {
         cJSON_AddNumberToObject(bl, "pot_full_scale_mv", c->backlight.pot_full_scale_mv);
         cJSON_AddNumberToObject(bl, "screen_timeout_s", c->backlight.screen_timeout_s);
     }
+    add_power_json(root, &c->power);
     char *json = cJSON_Print(root);
     cJSON_Delete(root);
     return json;
 }
 
-/* Escrita atómica: .tmp + fsync + rename. Apaga e liberta json (tem segredos). */
 static esp_err_t persist_json_to(char *json, const char *path, const char *tmp_path) {
     esp_err_t err;
     if (s_spi_mutex == NULL) {
@@ -345,21 +392,13 @@ static char *read_file(const char *path) {
     return buf;
 }
 
-/* --------------------------------- aplicar alterações -------------------------------------- */
-
-/**
- * Aplica cand por inteiro: guarda o .bak (se começa um ensaio de rede), grava o config.json de
- * forma atómica e só então anuncia CONFIG_CHANGED. Se a gravação falhar, nada muda.
- */
 static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
                                   const char *result, const char *reason) {
     xSemaphoreTake(s_commit_mutex, portMAX_DELAY);
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     bool net_changed = network_differs(&s_cfg, cand);
-    /* Só há ensaio se existir uma rede anterior para onde voltar (no 1.º provisionamento não há) */
     bool had_network = s_cfg.wifi_ssid[0] != '\0' && uri_scheme_ok(s_cfg.telemetry_uri);
     bool start_trial = net_changed && had_network && src != CONFIG_SRC_ROLLBACK;
-    /* O .bak guarda a última rede CONFIRMADA: se já há um ensaio, mantém-se o .bak existente */
     char *bak_json = (start_trial && !s_trial_active) ? build_json(&s_cfg) : NULL;
     bool need_bak = start_trial && !s_trial_active;
     char *new_json = build_json(cand);
@@ -368,7 +407,7 @@ static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
     esp_err_t err = (new_json == NULL || (need_bak && bak_json == NULL)) ? ESP_ERR_NO_MEM : ESP_OK;
     if (err == ESP_OK && need_bak) {
         err = persist_json_to(bak_json, CONFIG_BAK_PATH, CONFIG_BAK_TMP_PATH);
-        bak_json = NULL;                                  /* já libertado */
+        bak_json = NULL;                                  
     }
     if (err == ESP_OK) {
         err = persist_json_to(new_json, ECONODE_CONFIG_FILE_PATH, CONFIG_TMP_PATH);
@@ -394,7 +433,7 @@ static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
         if (start_trial) {
             oplog_log(OPLOG_LEVEL_INFO, OPLOG_CONFIG_TRIAL_STARTED, "New network config: 60 s trial");
             config_cmd_t wake = { .type = CMD_WAKE };
-            xQueueSend(s_cmd_queue, &wake, 0);            /* a config_task passa a contar o prazo */
+            xQueueSend(s_cmd_queue, &wake, 0);            
         }
         post_event(CONFIG_EVENT_CHANGED);
     }
@@ -405,7 +444,7 @@ static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
 static void handle_submit(char *json, config_source_t src) {
     char why[64] = "";
     cJSON *root = cJSON_Parse(json);
-    memset(json, 0, strlen(json));                        /* pode trazer credenciais */
+    memset(json, 0, strlen(json));                        
     free(json);
 
     app_config_t cand, before;
@@ -427,7 +466,7 @@ static void handle_submit(char *json, config_source_t src) {
         ESP_LOGW(TAG, "Remote config rejected: %s", why);
         oplog_log(OPLOG_LEVEL_WARN, OPLOG_CONFIG_REMOTE_REJECTED, "Remote config rejected");
         set_last(src, "rejected", why);
-        post_event(CONFIG_EVENT_STATE);                   /* o eco diz porquê */
+        post_event(CONFIG_EVENT_STATE);                   
     } else if (memcmp(&cand, &before, sizeof(cand)) == 0) {
         set_last(src, "unchanged", "");
         post_event(CONFIG_EVENT_STATE);
@@ -464,7 +503,6 @@ static void do_confirm(void) {
     post_event(CONFIG_EVENT_STATE);
 }
 
-/* 60 s sem servidor: repõe só a parte de rede do .bak (o resto das alterações mantém-se) */
 static void do_rollback(void) {
     ESP_LOGW(TAG, "Server not reached in %d s: rolling back the network config", NETWORK_TRIAL_MS / 1000);
 
@@ -524,7 +562,6 @@ static void config_task(void *arg) {
     }
 }
 
-/* ------------------------------------- arranque -------------------------------------------- */
 
 esp_err_t config_save_to_sd(void) {
     if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -552,7 +589,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
         return ESP_ERR_TIMEOUT;
     }
 
-    /* Corte de energia entre o unlink e o rename: o .tmp completo passa a ser o ficheiro */
     struct stat st;
     if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0 && stat(CONFIG_TMP_PATH, &st) == 0) {
         rename(CONFIG_TMP_PATH, ECONODE_CONFIG_FILE_PATH);
@@ -598,7 +634,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     apply_fields(root, &s_cfg, false, NULL, 0);
     const char *inconsistent = check_consistency(&s_cfg);
     if (bak_found) {
-        /* Alteração de rede que nunca foi confirmada (ex.: corte de energia): novo ensaio de 60 s */
         s_trial_active = true;
         s_trial_deadline_us = esp_timer_get_time() + (int64_t)NETWORK_TRIAL_MS * 1000;
     }
@@ -620,7 +655,6 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     return ESP_OK;
 }
 
-/* -------------------------------------- leitura -------------------------------------------- */
 
 static esp_err_t get_string_field(char *dest, size_t max_len, const char *field) {
     if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
@@ -698,6 +732,18 @@ void config_get_backlight(backlight_config_t *out) {
     }
 }
 
+void config_get_power(power_config_t *out) {
+    if (!out) return;
+    if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+        *out = s_cfg.power;
+        xSemaphoreGive(s_cfg_mutex);
+    } else {
+        app_config_t d;
+        load_defaults(&d);
+        *out = d.power;
+    }
+}
+
 char *config_build_echo(void) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -705,13 +751,14 @@ char *config_build_echo(void) {
         cJSON_Delete(root);
         return NULL;
     }
+    cJSON_AddNumberToObject(root, "format_version", CONFIG_ECHO_FORMAT_VERSION);
     cJSON_AddNumberToObject(root, "node_id", s_cfg.node_id);
     cJSON_AddNumberToObject(root, "config_version", s_cfg.config_version);
     cJSON_AddNumberToObject(root, "sampling_period", s_cfg.sampling_period_sec);
     cJSON_AddStringToObject(root, "telemetry_uri", s_cfg.telemetry_uri);
     cJSON_AddStringToObject(root, "telemetry_topic", s_cfg.telemetry_topic);
     cJSON_AddStringToObject(root, "wifi_ssid", s_cfg.wifi_ssid);
-    cJSON_AddBoolToObject(root, "wifi_pass_set", s_cfg.wifi_pass[0] != '\0');      /* RNF6': nunca o valor */
+    cJSON_AddBoolToObject(root, "wifi_pass_set", s_cfg.wifi_pass[0] != '\0');      
     cJSON_AddStringToObject(root, "coap_psk_identity", s_cfg.coap_psk_identity);
     cJSON_AddBoolToObject(root, "coap_psk_set", s_cfg.coap_psk_key[0] != '\0');
     cJSON_AddStringToObject(root, "ntp_server", s_cfg.ntp_server);
@@ -723,6 +770,7 @@ char *config_build_echo(void) {
         cJSON_AddNumberToObject(bl, "pot_full_scale_mv", s_cfg.backlight.pot_full_scale_mv);
         cJSON_AddNumberToObject(bl, "screen_timeout_s", s_cfg.backlight.screen_timeout_s);
     }
+    add_power_json(root, &s_cfg.power);
     cJSON_AddBoolToObject(root, "network_trial", s_trial_active);
     if (s_trial_active) {
         int64_t left = (s_trial_deadline_us - esp_timer_get_time()) / 1000000;
@@ -741,7 +789,6 @@ char *config_build_echo(void) {
     return json;
 }
 
-/* ------------------------------------- escrita --------------------------------------------- */
 
 static void current_copy(app_config_t *out) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);

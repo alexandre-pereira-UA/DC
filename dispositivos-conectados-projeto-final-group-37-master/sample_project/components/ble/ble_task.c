@@ -2,6 +2,7 @@
 #include "ble_gap.h"
 #include "ble_ess.h"
 #include "ble_config.h"
+#include "ble_battery.h"    
 #include "sample_data.h"
 #include "system_status.h"
 #include "esp_log.h"
@@ -19,6 +20,7 @@ static QueueHandle_t s_cmd_queue = NULL;
 static void handle_sample(const sensor_sample_t *sample) {
     bool valid = (sample->flags & SAMPLE_FLAG_VALID) != 0;
     ble_ess_update_values(valid, sample->temperature, sample->humidity);
+    ble_battery_update();
 
     if (ble_gap_get_conn_handle() == BLE_HS_CONN_HANDLE_NONE) return;
     if (ble_gap_is_temp_subscribed()) ble_gatts_chr_updated(ble_ess_get_temp_handle());

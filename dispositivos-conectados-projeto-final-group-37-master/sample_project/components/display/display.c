@@ -9,6 +9,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "power_source.h"          
 #include <string.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -20,6 +21,8 @@ static const char *TAG = "DISPLAY";
 #define LCD_HEIGHT      80
 #define COL_OFFSET      1       
 #define ROW_OFFSET      26
+#define ROW_PEND_Y      57
+#define ROW_BATT_Y      70        
 
 #define BAR_HEIGHT      15      
 #define CONTENT_Y0      16
@@ -46,6 +49,7 @@ static SemaphoreHandle_t s_status_changed = NULL;
 static char s_shown_temp[24] = "";                  
 static char s_shown_hum[24] = "";
 static char s_shown_pending[24] = "";
+static char s_shown_batt[24] = "";          
 
 static const uint8_t font5x7[][5] = {
     {0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
@@ -83,7 +87,8 @@ static void lcd_cmd(uint8_t cmd) {
         .length = 8,
         .tx_buffer = &cmd,
     };
-    spi_device_polling_transmit(s_spi_dev, &t);
+    esp_err_t err = spi_device_polling_transmit(s_spi_dev, &t);
+    if (err != ESP_OK) ESP_LOGE(TAG, "LCD cmd/data failed: %s", esp_err_to_name(err));
 }
 
 static void lcd_data(const uint8_t *data, int len) {
@@ -93,7 +98,8 @@ static void lcd_data(const uint8_t *data, int len) {
         .length = len * 8,
         .tx_buffer = data,
     };
-    spi_device_polling_transmit(s_spi_dev, &t);
+    esp_err_t err = spi_device_polling_transmit(s_spi_dev, &t);
+    if (err != ESP_OK) ESP_LOGE(TAG, "LCD cmd/data failed: %s", esp_err_to_name(err));
 }
 
 static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
@@ -124,10 +130,15 @@ static bool lcd_flush_rows(int y0, int y1) {
         .length = (size_t)(y1 - y0 + 1) * LCD_WIDTH * 16,
         .tx_buffer = &s_framebuffer[y0 * LCD_WIDTH],
     };
-    spi_device_transmit(s_spi_dev, &t);
+
+    esp_err_t err = spi_device_transmit(s_spi_dev, &t);
 
     if (s_spi_mutex) {
         xSemaphoreGive(s_spi_mutex);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "LCD transmit failed (rows %d-%d): %s", y0, y1, esp_err_to_name(err));
+        return false;                       /* update_cell limpa o "shown" e volta a tentar */
     }
     return true;
 }
@@ -277,9 +288,11 @@ static void draw_table(void) {
     draw_string(4, ROW_TEMP_Y, "TEMP", COLOR_GREEN, 1);
     draw_string(4, ROW_HUMD_Y, "HUMD", COLOR_GREEN, 1);
     draw_string(4, ROW_PEND_Y, "PEND", COLOR_GREEN, 1);
+    draw_string(4, ROW_BATT_Y, "BATTERY", COLOR_GREEN, 1);
     s_shown_temp[0] = '\0';                        
     s_shown_hum[0] = '\0';
     s_shown_pending[0] = '\0';
+    s_shown_batt[0] = '\0'; 
     lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
 }
 
@@ -324,6 +337,14 @@ static void show_pending(void) {
         snprintf(p, sizeof(p), "%lu", (unsigned long)system_status_get_pending());
     }
     update_cell(ROW_PEND_Y, p, color, s_shown_pending, sizeof(s_shown_pending));
+}
+
+static void show_battery(void) {
+    char b[24];
+    uint8_t level = power_source_get_level();
+    snprintf(b, sizeof(b), "%u %%", (unsigned)level);
+    update_cell(ROW_BATT_Y, b, level <= 20 ? COLOR_RED : COLOR_YELLOW,
+                s_shown_batt, sizeof(s_shown_batt));
 }
 
 static bool show_passkey(uint32_t passkey) {
@@ -371,8 +392,10 @@ static void display_task(void *arg) {
                 shown_pk = pk;
             }
         }
-        if (shown_pk == SYS_PASSKEY_NONE) show_pending();                             
-
+        if (shown_pk == SYS_PASSKEY_NONE){
+            show_pending();                             
+            show_battery();
+        }
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
         if (ready == s_sample_queue) {
             sensor_sample_t sample;

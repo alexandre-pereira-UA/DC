@@ -21,6 +21,8 @@
 #include "wifi_manager.h"
 #include "timesync.h"
 #include "telemetry.h"
+#include "power_source.h"   
+#include "power_mgmt.h"     
 
 static const char *TAG = "MAIN_APP";
 
@@ -38,7 +40,6 @@ void app_main(void) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
     }
-    esp_log_level_set("STORAGE", ESP_LOG_DEBUG);
     ESP_ERROR_CHECK(ret);
 
 
@@ -74,7 +75,13 @@ void app_main(void) {
         system_status_set(SYS_STATUS_CONFIG_ERROR);
     }
 
-    
+    if (power_source_init() != ESP_OK) {
+        ESP_LOGE(TAG, "Power source init failed: battery reported as 100%%");
+    }
+    if (power_mgmt_init() != ESP_OK) {
+        ESP_LOGE(TAG, "Power management not active");
+    }
+
     if (backlight_init(PIN_POTENTIOMETER, PIN_TFT_LIT, PIN_BUTTON_BOOT) == ESP_OK) {
         ESP_ERROR_CHECK(backlight_start_task());
     } else {
@@ -91,7 +98,7 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(sample_hub_init(MSG_BUFFER_CAPACITY_SAMPLES));
 
-    QueueHandle_t live_queue = sample_hub_subscribe("live", 2);   /* RF14: observadores CoAP */
+    QueueHandle_t live_queue = sample_hub_subscribe("live", 2);   
     assert(live_queue != NULL);
 
     QueueHandle_t display_queue = sample_hub_subscribe("display", DISPLAY_QUEUE_LEN);

@@ -18,7 +18,6 @@ static const char *TAG = "BACKLIGHT";
 #define BACKLIGHT_LEDC_MODE        LEDC_LOW_SPEED_MODE
 #define BACKLIGHT_LEDC_TIMER       LEDC_TIMER_0
 #define BACKLIGHT_LEDC_CHANNEL     LEDC_CHANNEL_0
-/* RF11: relógio XTAL (40 MHz), que não muda com o DFS; 5 kHz x 4096 = 20,48 MHz cabe nele */
 #define BACKLIGHT_LEDC_RESOLUTION  LEDC_TIMER_12_BIT
 #define BACKLIGHT_LEDC_FREQ_HZ     5000
 #define BACKLIGHT_LEDC_CLK         LEDC_USE_XTAL_CLK
@@ -28,7 +27,10 @@ static const char *TAG = "BACKLIGHT";
 #define POT_ADC_ATTEN              ADC_ATTEN_DB_12
 #define POT_ADC_BITWIDTH           ADC_BITWIDTH_12
 #define POT_ADC_RAW_MAX            4095
-#define POT_SAMPLES_PER_READ       4        
+#define POT_SAMPLES_PER_READ       4    
+#define POT_DEADBAND_MV            100
+#define BACKLIGHT_DUTY_TOP  ((BACKLIGHT_DUTY_MAX * 95u) / 100u)  
+
 
 static adc_oneshot_unit_handle_t s_adc_unit = NULL;
 static adc_channel_t s_adc_channel;
@@ -36,7 +38,7 @@ static adc_cali_handle_t s_adc_cali = NULL;
 static TaskHandle_t s_task = NULL;
 static int s_button_gpio = -1;
 static volatile bool s_button_pressed = false;
-static esp_pm_lock_handle_t s_pm_lock = NULL;   /* ecrã aceso: o PWM não pode parar no light sleep */
+static esp_pm_lock_handle_t s_pm_lock = NULL;   
 
 static void calibration_init(adc_unit_t unit) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
@@ -73,19 +75,20 @@ static esp_err_t read_pot_mv(uint32_t full_scale_mv, int *out_mv) {
 }
 
 static uint32_t duty_from_mv(int mv, const backlight_config_t *cfg) {
-    if (mv < 0) mv = 0;
-    if ((uint32_t)mv > cfg->pot_full_scale_mv) mv = (int)cfg->pot_full_scale_mv;
+    int lo = POT_DEADBAND_MV;
+    int hi = (int)cfg->pot_full_scale_mv - POT_DEADBAND_MV;
     uint32_t duty_min = (BACKLIGHT_DUTY_MAX * cfg->min_duty_pct) / 100u;
-    return duty_min + (uint32_t)(((uint64_t)(BACKLIGHT_DUTY_MAX - duty_min) * (uint32_t)mv)
-                                 / cfg->pot_full_scale_mv);
+    if (mv <= lo) return duty_min;
+    if (mv >= hi) return BACKLIGHT_DUTY_MAX;
+    return duty_min + (uint32_t)(((uint64_t)(BACKLIGHT_DUTY_MAX - duty_min) * (uint32_t)(mv - lo))
+                                 / (uint32_t)(hi - lo));
 }
 
 static void apply_duty(uint32_t duty) {
     ledc_set_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, duty);
-    ledc_update_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL);   /* volta a ligar a saída após ledc_stop */
+    ledc_update_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL);  
 }
 
-/* RF11: ecrã aceso = PWM a correr + PM lock (sem light sleep); apagado = LIT a 0 e o chip pode dormir */
 static void screen_on(uint32_t duty) {
     if (s_pm_lock) esp_pm_lock_acquire(s_pm_lock);
     apply_duty(duty);
@@ -96,7 +99,6 @@ static void screen_off(void) {
     if (s_pm_lock) esp_pm_lock_release(s_pm_lock);
 }
 
-/* Interrupção por nível (é a única que acorda do light sleep): desliga-se até o botão ser largado */
 static void button_isr(void *arg) {
     (void)arg;
     gpio_intr_disable(s_button_gpio);
@@ -117,12 +119,11 @@ static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
     int filtered_mv = -1;
-    bool lit = true;                              /* aceso no arranque (cartão de visita) */
+    bool lit = true;                              
     uint32_t duty = BACKLIGHT_DUTY_MAX;
     TickType_t last_activity = xTaskGetTickCount();
     uint32_t prev_status = system_status_get();
     if (s_pm_lock) esp_pm_lock_acquire(s_pm_lock);
-    /* acorda também com mudanças de estado (passkey, provisionamento, erro) mesmo com o ecrã apagado */
     if (system_status_add_listener(xTaskGetCurrentTaskHandle()) != ESP_OK) {
         ESP_LOGW(TAG, "No free status listener: only the button turns the screen on");
     }
@@ -131,11 +132,9 @@ static void backlight_task(void *arg) {
         backlight_config_t cfg;
         config_get_backlight(&cfg);
 
-        /* Aceso: lê o potenciómetro a cada period_ms. Apagado: dorme até haver motivo para acender */
         ulTaskNotifyTake(pdTRUE, lit ? pdMS_TO_TICKS(cfg.period_ms) : portMAX_DELAY);
         TickType_t now = xTaskGetTickCount();
 
-        /* Motivos para acender / manter aceso */
         bool activity = false;
         if (s_button_pressed) {
             s_button_pressed = false;
@@ -143,12 +142,10 @@ static void backlight_task(void *arg) {
             rearm_button();
         }
         uint32_t status = system_status_get();
-        bool passkey = system_status_get_passkey() != SYS_PASSKEY_NONE;   /* RF9': o PIN tem de se ver */
-        uint32_t changed = status ^ prev_status;           /* bits que mudaram, nos dois sentidos */
+        bool passkey = system_status_get_passkey() != SYS_PASSKEY_NONE;   
+        uint32_t changed = status ^ prev_status;           
         uint32_t rising = status & changed;
         prev_status = status;
-        /* Acende quando um erro ou o provisionamento começa OU acaba (ver que voltou ao normal),
-         * quando o telemóvel liga, ou enquanto houver PIN para mostrar */
         if (passkey ||
             (changed & (SYS_STATUS_PROVISIONING | SYS_STATUS_ANY_ERROR)) ||
             (rising & SYS_STATUS_BLE_CONN)) {
@@ -164,27 +161,21 @@ static void backlight_task(void *arg) {
         }
         if (!lit) continue;
 
-        /* RF6: brilho pelo potenciómetro (rodá-lo também conta como atividade) */
         int mv = 0;
         if (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK) {
             filtered_mv = (filtered_mv < 0) ? mv : (filtered_mv * 3 + mv) / 4;
             if (last_applied_mv < 0 || abs(filtered_mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
-                if (last_applied_mv >= 0) last_activity = now;
-                duty = duty_from_mv(filtered_mv, &cfg);
-                apply_duty(duty);
+                bool first = (last_applied_mv < 0);
+                uint32_t new_duty = duty_from_mv(filtered_mv, &cfg);
                 last_applied_mv = filtered_mv;
-                ESP_LOGI(TAG, "Pot %d mV -> duty %lu/%u", filtered_mv, (unsigned long)duty,
-                         (unsigned)BACKLIGHT_DUTY_MAX);
+                if (first || new_duty != duty) {          
+                    if (!first) last_activity = now;
+                    duty = new_duty;
+                    apply_duty(duty);
+                    ESP_LOGI(TAG, "Pot %d mV -> duty %lu/%u", filtered_mv, (unsigned long)duty,
+                             (unsigned)BACKLIGHT_DUTY_MAX);
+                }
             }
-        }
-
-        /* RF11: apaga depois de screen_timeout_s sem atividade (0 = sempre aceso) */
-        if (cfg.screen_timeout_s > 0 && !passkey &&
-            (now - last_activity) >= pdMS_TO_TICKS((uint32_t)cfg.screen_timeout_s * 1000u)) {
-            screen_off();
-            lit = false;
-            ESP_LOGI(TAG, "Screen off after %u s without activity (BOOT button turns it on)",
-                     (unsigned)cfg.screen_timeout_s);
         }
     }
 }
@@ -200,10 +191,10 @@ static esp_err_t button_init(int button_gpio) {
     esp_err_t err = gpio_config(&io);
     if (err != ESP_OK) return err;
     err = gpio_install_isr_service(0);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;   /* já instalado por outro módulo */
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;   
     err = gpio_isr_handler_add(button_gpio, button_isr, NULL);
     if (err != ESP_OK) return err;
-    err = gpio_wakeup_enable(button_gpio, GPIO_INTR_LOW_LEVEL);         /* acorda o chip do light sleep */
+    err = gpio_wakeup_enable(button_gpio, GPIO_INTR_LOW_LEVEL);        
     if (err == ESP_OK) err = esp_sleep_enable_gpio_wakeup();
     return err;
 }
@@ -245,7 +236,6 @@ esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
     err = ledc_channel_config(&channel_cfg);
     if (err != ESP_OK) return err;
 
-    /* Sem CONFIG_PM_ENABLE não há lock (ESP_ERR_NOT_SUPPORTED): o ecrã funciona como antes */
     if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "backlight", &s_pm_lock) != ESP_OK) s_pm_lock = NULL;
 
     if (button_gpio >= 0) {
