@@ -1,0 +1,3 @@
+idf_component_register(SRCS "power_source.c"
+                       INCLUDE_DIRS "include"
+                       PRIV_REQUIRES config system_status oplog esp_event esp_timer log)
