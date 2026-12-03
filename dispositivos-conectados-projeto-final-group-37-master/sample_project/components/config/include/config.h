@@ -30,6 +30,7 @@ typedef struct {
     uint8_t  min_duty_pct;
     uint16_t hysteresis_mv;
     uint16_t pot_full_scale_mv;
+    uint32_t screen_timeout_s;
 } backlight_config_t;
 
 void config_get_backlight(backlight_config_t *out);

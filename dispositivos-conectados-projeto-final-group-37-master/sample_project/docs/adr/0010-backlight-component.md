@@ -13,7 +13,7 @@ Criar o componente `components/backlight/` (`backlight.h` / `backlight.c`) com a
 2. **Calibração:** esquema *curve fitting* do ESP-IDF (`adc_cali_create_scheme_curve_fitting`); se não estiver disponível, calibração linear básica com o fundo de escala configurado.
 3. **PWM:** LEDC a 5 kHz com 13 bits (guião P1, secção 4.4) no pino LIT do TFT.
 4. **Histerese:** o duty só é atualizado quando a tensão do potenciómetro varia pelo menos `hysteresis_mv`.
-5. **Parâmetros no `config.json`** (objeto `backlight`: `period_ms`, `min_duty_pct`, `hysteresis_mv`, `pot_full_scale_mv`), validados por intervalo e lidos em cada ciclo com `config_get_backlight()`, sem cópias locais.
+5. **Parâmetros no `config.json`** (objeto `backlight`: `period_ms`, `min_duty_pct`, `hysteresis_mv`, `pot_full_scale_mv`, `screen_timeout_s`), validados por intervalo e lidos em cada ciclo com `config_get_backlight()`, sem cópias locais. `screen_timeout_s` é opcional e assume 0 (desativado) para preservar o comportamento existente.
 
 A leitura continua periódica porque o ADC em modo oneshot não gera interrupção quando o valor muda; o período é configurável.
 

@@ -7,6 +7,7 @@
 
 static const char *TAG = "STATUS_LED";
 
+#define PROV_BLINK_MS      500
 #define SELFTEST_STEP_MS   400
 #define TX_PULSE_MIN_MS    300   
 
@@ -65,7 +66,6 @@ void status_led_selftest(void) {
 }
 
 static led_state_t state_from_bits(uint32_t bits) {
-    if (bits & SYS_STATUS_PROVISIONING) return LED_STATE_PROVISIONING;
     if (bits & SYS_STATUS_ANY_ERROR)    return LED_STATE_ERROR;
     if (bits & SYS_STATUS_TX_ACTIVE)    return LED_STATE_TRANSMISSION;
     return LED_STATE_NORMAL;
@@ -78,6 +78,9 @@ static void led_task(void *arg) {
     int shown_state = -1;
     bool tx_pulse_active = false;
     TickType_t tx_pulse_end = 0;
+    bool provisioning = false;
+    bool blink_blue = false;
+    TickType_t blink_next = 0;
 
     for (;;) {
         TickType_t wait_ticks = portMAX_DELAY;
@@ -85,6 +88,11 @@ static void led_task(void *arg) {
             int32_t remaining = (int32_t)(tx_pulse_end - xTaskGetTickCount());
 
             if (remaining > 0) wait_ticks = (TickType_t)remaining;
+        }
+        if (provisioning) {                      /* acorda a tempo da próxima troca de cor */
+            int32_t to_blink = (int32_t)(blink_next - xTaskGetTickCount());
+            TickType_t t = (to_blink > 0) ? (TickType_t)to_blink : 0;
+            if (t < wait_ticks) wait_ticks = t;
         }
         ulTaskNotifyTake(pdTRUE, wait_ticks);
 
@@ -103,7 +111,18 @@ static void led_task(void *arg) {
             bits |= SYS_STATUS_TX_ACTIVE;
         }
 
-        led_state_t state = state_from_bits(bits);
+        provisioning = (bits & SYS_STATUS_PROVISIONING) != 0;
+        led_state_t state = state_from_bits(provisioning ? (bits & ~SYS_STATUS_TX_ACTIVE) : bits);
+        if (provisioning) {
+            TickType_t now = xTaskGetTickCount();
+            if ((int32_t)(now - blink_next) >= 0) {
+                blink_blue = !blink_blue;
+                blink_next = now + pdMS_TO_TICKS(PROV_BLINK_MS);
+            }
+        if (blink_blue) state = LED_STATE_PROVISIONING;
+        } else {
+            blink_blue = false;
+        }
         if ((int)state != shown_state) {
             led_show(state);
             shown_state = (int)state;

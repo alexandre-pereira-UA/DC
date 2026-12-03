@@ -75,7 +75,7 @@ void app_main(void) {
     }
 
     
-    if (backlight_init(PIN_POTENTIOMETER, PIN_TFT_LIT) == ESP_OK) {
+    if (backlight_init(PIN_POTENTIOMETER, PIN_TFT_LIT, PIN_BUTTON_BOOT) == ESP_OK) {
         ESP_ERROR_CHECK(backlight_start_task());
     } else {
         ESP_LOGE(TAG, "Backlight init failed: screen stays at default brightness");

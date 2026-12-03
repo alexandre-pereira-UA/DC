@@ -24,6 +24,7 @@ static const char *TAG = "CONFIG";
 #define DEFAULT_BACKLIGHT_MIN_DUTY_PCT   5
 #define DEFAULT_BACKLIGHT_HYSTERESIS_MV  100
 #define DEFAULT_POT_FULL_SCALE_MV        3300
+#define DEFAULT_BACKLIGHT_SCREEN_TIMEOUT_S 0
 
 #define CONFIG_TMP_PATH                  "/sdcard/config.tmp"
 #define CONFIG_BAK_PATH                  "/sdcard/config.bak"     /* última configuração de rede confirmada */
@@ -108,6 +109,7 @@ static void load_defaults(app_config_t *c) {
     c->backlight.min_duty_pct      = DEFAULT_BACKLIGHT_MIN_DUTY_PCT;
     c->backlight.hysteresis_mv     = DEFAULT_BACKLIGHT_HYSTERESIS_MV;
     c->backlight.pot_full_scale_mv = DEFAULT_POT_FULL_SCALE_MV;
+    c->backlight.screen_timeout_s  = DEFAULT_BACKLIGHT_SCREEN_TIMEOUT_S;
 }
 
 /* ---------------------------------- validação ---------------------------------------------- */
@@ -164,6 +166,7 @@ static bool apply_backlight(const cJSON *obj, backlight_config_t *b, bool strict
         else if (strcmp(k, "min_duty_pct") == 0)      { err = check_int(it, 0, 50, &v);     if (!err) b->min_duty_pct = (uint8_t)v; }
         else if (strcmp(k, "hysteresis_mv") == 0)     { err = check_int(it, 0, 500, &v);    if (!err) b->hysteresis_mv = (uint16_t)v; }
         else if (strcmp(k, "pot_full_scale_mv") == 0) { err = check_int(it, 500, 3300, &v); if (!err) b->pot_full_scale_mv = (uint16_t)v; }
+        else if (strcmp(k, "screen_timeout_s") == 0)  { err = check_int(it, 0, 86400, &v); if (!err) b->screen_timeout_s = (uint32_t)v; }
         else if (strict)                              { err = "unknown key"; }
         if (err && !field_error(strict, k, err, why, why_len)) return false;
     }
@@ -278,6 +281,7 @@ static char *build_json(const app_config_t *c) {
         cJSON_AddNumberToObject(bl, "min_duty_pct", c->backlight.min_duty_pct);
         cJSON_AddNumberToObject(bl, "hysteresis_mv", c->backlight.hysteresis_mv);
         cJSON_AddNumberToObject(bl, "pot_full_scale_mv", c->backlight.pot_full_scale_mv);
+        cJSON_AddNumberToObject(bl, "screen_timeout_s", c->backlight.screen_timeout_s);
     }
     char *json = cJSON_Print(root);
     cJSON_Delete(root);
@@ -686,7 +690,8 @@ bool config_has_valid_network(void) {
 void config_get_backlight(backlight_config_t *out) {
     if (!out) return;
     *out = (backlight_config_t){ DEFAULT_BACKLIGHT_PERIOD_MS, DEFAULT_BACKLIGHT_MIN_DUTY_PCT,
-                                 DEFAULT_BACKLIGHT_HYSTERESIS_MV, DEFAULT_POT_FULL_SCALE_MV };
+                                 DEFAULT_BACKLIGHT_HYSTERESIS_MV, DEFAULT_POT_FULL_SCALE_MV,
+                                 DEFAULT_BACKLIGHT_SCREEN_TIMEOUT_S };
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         *out = s_cfg.backlight;
         xSemaphoreGive(s_cfg_mutex);
@@ -716,6 +721,7 @@ char *config_build_echo(void) {
         cJSON_AddNumberToObject(bl, "min_duty_pct", s_cfg.backlight.min_duty_pct);
         cJSON_AddNumberToObject(bl, "hysteresis_mv", s_cfg.backlight.hysteresis_mv);
         cJSON_AddNumberToObject(bl, "pot_full_scale_mv", s_cfg.backlight.pot_full_scale_mv);
+        cJSON_AddNumberToObject(bl, "screen_timeout_s", s_cfg.backlight.screen_timeout_s);
     }
     cJSON_AddBoolToObject(root, "network_trial", s_trial_active);
     if (s_trial_active) {
