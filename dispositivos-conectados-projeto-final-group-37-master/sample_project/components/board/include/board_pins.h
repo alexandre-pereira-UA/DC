@@ -30,3 +30,6 @@
 // Potenciómetro
 #define PIN_POTENTIOMETER   GPIO_NUM_0    
 #define PIN_BUTTON_BOOT     GPIO_NUM_9
+
+
+#define PIN_PPK_MARKER      GPIO_NUM_2    /* RF16: marcador para a entrada digital D0 da PPK2 */

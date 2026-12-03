@@ -4,6 +4,10 @@
 #include "system_status.h"
 #include "config.h"
 #include "oplog.h"
+#include "power_source.h"
+#include "board_pins.h"
+#include "driver/gpio.h"
+#include "esp_timer.h"
 
 #include "transport.h"
 #include "cJSON.h"
@@ -72,6 +76,8 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON_AddNumberToObject(root, "node_id", config_get_node_id());
     cJSON_AddNumberToObject(root, "seq", sample->seq);
     cJSON_AddNumberToObject(root, "pending", storage_get_pending_count());
+    cJSON_AddNumberToObject(root, "battery_pct", power_source_get_level());   /* RF19 */
+    cJSON_AddStringToObject(root, "power_source", power_source_name());
     cJSON_AddNumberToObject(root, "uptime_ms", (double)sample->uptime_ms);
 
     if (sample->flags & SAMPLE_FLAG_TIME_VALID) {
@@ -99,6 +105,109 @@ static void make_path(char *out, size_t len, const char *suffix) {
     snprintf(out, len, "%s%s", base, suffix);
 }
 
+/* ------------------------------- RF16: medições por transporte ----------------------------- */
+
+#define STATS_EVERY            10      /* resumo a cada N leituras entregues */
+#define DTLS_RECORD_OVERHEAD   29      /* cabeçalho 13 + nonce 8 + tag 8 (AES-128-CCM-8): confirmar no Wireshark */
+
+typedef struct {
+    uint32_t sent;              /* envios de leituras (inclui reenvios) */
+    uint32_t resent;            /* leituras enviadas mais do que uma vez */
+    uint32_t delivered;         /* confirmadas (PUBACK / ACK) */
+    uint32_t lost;              /* envios sem confirmação */
+    uint64_t payload_bytes;     /* JSON */
+    uint64_t message_bytes;     /* mensagem do protocolo (pedido + confirmação), sem IP/TCP/UDP */
+    uint32_t restores;          /* restabelecimentos medidos */
+    uint64_t restore_ms_sum;
+    uint32_t restore_ms_max;
+    uint32_t restore_ms_last;
+} link_stats_t;
+
+static link_stats_t s_stats;
+static volatile uint32_t s_down_since_ms = 0;  /* perda detetada (callback do transporte); 0 = ligado */
+static volatile uint32_t s_lost_pending = 0;   /* contados nos callbacks, somados pela tarefa */
+static uint32_t s_max_sent_seq = 0;
+static bool s_any_sent = false;
+static uint32_t s_delivered_at_last_report = 0;
+static bool s_marker = false;
+
+static size_t varint_len(size_t v) {    /* "remaining length" do MQTT */
+    return v < 128 ? 1 : v < 16384 ? 2 : v < 2097152 ? 3 : 4;
+}
+
+static size_t coap_option_len(uint32_t delta, size_t len) {
+    size_t n = 1;
+    n += delta < 13 ? 0 : delta < 269 ? 1 : 2;
+    n += len < 13 ? 0 : len < 269 ? 1 : 2;
+    return n + len;
+}
+
+/* Bytes do protocolo de aplicação de um envio + a sua confirmação (sem cabeçalhos IP/TCP/UDP) */
+static size_t message_size(const char *uri, const char *path, size_t payload_len) {
+    if (strncmp(uri, "mqtt://", 7) == 0 || strncmp(uri, "ws://", 5) == 0) {
+        size_t rl = 2 + strlen(path) + 2 + payload_len;      /* tópico + packet id + payload */
+        size_t publish = 1 + varint_len(rl) + rl;
+        size_t puback = 4;
+        if (uri[0] == 'w') {                                   /* frames WebSocket */
+            publish += 2 + (publish < 126 ? 0 : 2) + 4;       /* cliente -> servidor: com máscara */
+            puback += 2;
+        }
+        return publish + puback;
+    }
+    /* CoAP: cabeçalho 4 + token 4 + Uri-Path + Content-Format + 0xFF + payload; ACK = 4 + token 4 */
+    size_t pdu = 4 + 4, last = 0;
+    const char *p = path;
+    while (*p) {
+        while (*p == '/') p++;
+        size_t n = strcspn(p, "/");
+        if (n) { pdu += coap_option_len(11 - last, n); last = 11; }
+        p += n;
+    }
+    pdu += coap_option_len(12 - last, 1) + 1 + payload_len;
+    size_t ack = 8;
+    if (strncmp(uri, "coaps://", 8) == 0) {
+        pdu += DTLS_RECORD_OVERHEAD;
+        ack += DTLS_RECORD_OVERHEAD;
+    }
+    return pdu + ack;
+}
+
+/* Pino marcador para a PPK2 (entrada digital D0): alto desde o envio até à última confirmação,
+ * para medir a energia de cada entrega no perfil de consumo. */
+static void marker(bool on) {
+#ifdef PIN_PPK_MARKER
+    if (on != s_marker) gpio_set_level(PIN_PPK_MARKER, on);
+#endif
+    s_marker = on;
+}
+
+static void stats_report(const char *why) {
+    const link_stats_t *st = &s_stats;
+    uint32_t n = st->sent ? st->sent : 1;
+    ESP_LOGI(TAG, "RF16 [%s] %s: delivered=%lu sent=%lu resent=%lu lost=%lu | per reading: payload %lu B, "
+             "protocol %lu B (send+ack, no IP) | restore: n=%lu last=%lu ms avg=%lu ms max=%lu ms",
+             s_uri[0] ? s_uri : "-", why,
+             (unsigned long)st->delivered, (unsigned long)st->sent, (unsigned long)st->resent,
+             (unsigned long)st->lost,
+             (unsigned long)(st->payload_bytes / n), (unsigned long)(st->message_bytes / n),
+             (unsigned long)st->restores, (unsigned long)st->restore_ms_last,
+             (unsigned long)(st->restores ? st->restore_ms_sum / st->restores : 0),
+             (unsigned long)st->restore_ms_max);
+}
+
+static void stats_reset(void) {
+    memset(&s_stats, 0, sizeof(s_stats));
+    s_delivered_at_last_report = 0;
+    s_down_since_ms = 0;
+    s_lost_pending = 0;
+}
+
+static uint32_t now_ms(void) {
+    uint32_t ms = (uint32_t)(esp_timer_get_time() / 1000);
+    return ms ? ms : 1;                         /* 0 está reservado para "ligado" */
+}
+
+/* Nome para os logs: distingue as variantes do mesmo transporte pelo esquema do URI */
 static const char *label_for(const char *uri) {
     if (strncmp(uri, "coaps://", 8) == 0) return "CoAPS";
     if (strncmp(uri, "coap://", 7) == 0)  return "CoAP";
@@ -114,14 +223,23 @@ static int publish_sample(const sensor_sample_t *sample) {
     char *payload = build_telemetry_payload(sample);
     if (!payload) return -1;
 
+    size_t payload_len = strlen(payload);
+    marker(true);
     system_status_set(SYS_STATUS_TX_ACTIVE);       /* pulso amarelo por transmissão (RF3) */
-    int msg_id = s_transport->send(topic, payload, strlen(payload));
+    int msg_id = s_transport->send(topic, payload, payload_len);
     system_status_clear(SYS_STATUS_TX_ACTIVE);     /* o latch do LED mantém-no >= 300 ms */
     cJSON_free(payload);
     if (msg_id < 0) return -1;
 
+    s_stats.sent++;
+    s_stats.payload_bytes += payload_len;
+    s_stats.message_bytes += message_size(s_uri, topic, payload_len);
+    if (s_any_sent && sample->seq <= s_max_sent_seq) s_stats.resent++;
+    if (!s_any_sent || sample->seq > s_max_sent_seq) s_max_sent_seq = sample->seq;
+    s_any_sent = true;
+
     ESP_LOGI(TAG, "Sent seq %lu (id %d) over %s, waiting for confirmation",
-            (unsigned long)sample->seq, msg_id, label_for(s_uri));
+             (unsigned long)sample->seq, msg_id, label_for(s_uri));
     return msg_id;
 }
 
@@ -149,9 +267,16 @@ static void reset_inflight(void) {
     }
     s_inflight_count = 0;
     s_have_last_sent = false;
+    marker(false);
 }
 
 static void process_acks(void) {
+    uint32_t lost = s_lost_pending;             /* envios sem confirmação vistos pelos callbacks */
+    if (lost) {
+        s_lost_pending = 0;
+        s_stats.lost += lost;
+    }
+
     int msg_id;
     while (xQueueReceive(s_ack_queue, &msg_id, 0) == pdTRUE) {
         for (size_t i = 0; i < s_inflight_count; i++) {
@@ -179,6 +304,26 @@ static void process_acks(void) {
 
     memmove(s_inflight, s_inflight + done, (s_inflight_count - done) * sizeof(inflight_t));
     s_inflight_count -= done;
+
+    s_stats.delivered += done;
+    if (s_inflight_count == 0) marker(false);
+
+    /* Restabelecimento = da perda detetada até à 1.ª entrega confirmada depois dela (igual nos 3) */
+    uint32_t down = s_down_since_ms;
+    if (down != 0) {
+        uint32_t ms = now_ms() - down;
+        s_down_since_ms = 0;
+        s_stats.restores++;
+        s_stats.restore_ms_sum += ms;
+        s_stats.restore_ms_last = ms;
+        if (ms > s_stats.restore_ms_max) s_stats.restore_ms_max = ms;
+        ESP_LOGI(TAG, "RF16 [%s] link restored: %lu ms from loss detection to first confirmed delivery",
+                 s_uri, (unsigned long)ms);
+    }
+    if (s_stats.delivered - s_delivered_at_last_report >= STATS_EVERY) {
+        s_delivered_at_last_report = s_stats.delivered;
+        stats_report("summary");
+    }
 }
 
 static void send_pending(void) {
@@ -236,6 +381,7 @@ static void apply_transport_config(void) {
     const transport_t *next = transport_for(uri);
     if (s_transport != NULL) {
         ESP_LOGI(TAG, "Telemetry URI changed: stopping %s", label_for(s_uri));
+        stats_report("final");
         s_transport->stop();
         s_transport = NULL;
         if (s_broker_connected) {
@@ -244,6 +390,7 @@ static void apply_transport_config(void) {
         }
     }
     reset_inflight();
+    stats_reset();
     snprintf(s_uri, sizeof(s_uri), "%s", uri);
     s_psk_hash = psk_hash;
 
@@ -321,6 +468,7 @@ static void on_disconnected(void) {
     s_broker_connected = false;
     system_status_clear(SYS_STATUS_SERVER_UP | SYS_STATUS_TX_ACTIVE);
     if (was_connected) {
+        if (s_down_since_ms == 0) s_down_since_ms = now_ms();   /* RF16 */
         ESP_LOGW(TAG, "Disconnected from telemetry server");
         oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_DISCONNECTED, "Telemetry server disconnected");
     }
@@ -344,6 +492,7 @@ static void on_lost(int id) {
         return;
     }
     ESP_LOGW(TAG, "id %d not confirmed: resending from the cursor", id);
+    s_lost_pending++;                               /* RF16 */
     s_epoch++;
     xTaskNotifyGive(s_task);
 }
@@ -373,6 +522,11 @@ static void on_config_event(void *arg, esp_event_base_t base, int32_t id, void *
 
 esp_err_t telemetry_start(QueueHandle_t live_queue) {
     s_live_queue = live_queue;
+#ifdef PIN_PPK_MARKER
+    gpio_config_t io = { .pin_bit_mask = 1ULL << PIN_PPK_MARKER, .mode = GPIO_MODE_OUTPUT };
+    gpio_config(&io);
+    gpio_set_level(PIN_PPK_MARKER, 0);
+#endif
     s_ack_queue = xQueueCreate(ACK_QUEUE_LEN, sizeof(int));
     if (!s_ack_queue) return ESP_ERR_NO_MEM;
 
