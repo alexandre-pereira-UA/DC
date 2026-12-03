@@ -30,9 +30,23 @@ typedef struct {
     uint8_t  min_duty_pct;
     uint16_t hysteresis_mv;
     uint16_t pot_full_scale_mv;
+    uint16_t screen_timeout_s;    /* RF11: apaga o ecrã sem atividade (0 = sempre aceso) */
 } backlight_config_t;
 
 void config_get_backlight(backlight_config_t *out);
+
+/** RF19: fonte de alimentação ("usb" ou bateria virtual "simulated") */
+typedef struct {
+    bool     simulated;
+    uint16_t capacity_mah;     /* bateria virtual */
+    uint8_t  start_pct;
+    uint16_t time_scale;       /* 1 s real = time_scale s simulados */
+    float    base_ma;          /* corrente sempre presente (PPK2) */
+    float    wifi_ma;          /* acréscimo com Wi-Fi ligado (PPK2) */
+    float    ble_ma;           /* acréscimo com BLE ligado (PPK2) */
+} power_config_t;
+
+void config_get_power(power_config_t *out);
 
 uint8_t   config_get_version(void);
 uint16_t  config_get_node_id(void);
