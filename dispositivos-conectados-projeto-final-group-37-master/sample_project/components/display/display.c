@@ -9,7 +9,8 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
-#include "power_source.h"          
+#include "power_source.h"
+#include "backlight.h"                       
 #include <string.h>
 #include <stdio.h>
 #include <stdbool.h>
@@ -401,7 +402,8 @@ static void display_task(void *arg) {
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {
                 last = sample;
                 have_last = true;
-                if (shown_pk == SYS_PASSKEY_NONE) values_show(&sample);                        
+                if (shown_pk == SYS_PASSKEY_NONE) values_show(&sample);
+                backlight_wake();                        
             }
         } else if (ready == s_status_changed) {
             xSemaphoreTake(s_status_changed, 0);

@@ -153,8 +153,8 @@ static void start_advertising(void) {
     memset(&adv_params, 0, sizeof(adv_params));
     adv_params.conn_mode = BLE_GAP_CONN_MODE_UND;
     adv_params.disc_mode = BLE_GAP_DISC_MODE_GEN;
-    adv_params.itvl_min  = BLE_GAP_ADV_ITVL_MS(1000);  
-    adv_params.itvl_max  = BLE_GAP_ADV_ITVL_MS(1200);   
+    adv_params.itvl_min  = BLE_GAP_ADV_ITVL_MS(3000);  
+    adv_params.itvl_max  = BLE_GAP_ADV_ITVL_MS(3200);   
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER, &adv_params, gap_event_cb, NULL);
     if (rc != 0) {
         ESP_LOGE(TAG, "Failed to start advertising; rc=%d", rc);

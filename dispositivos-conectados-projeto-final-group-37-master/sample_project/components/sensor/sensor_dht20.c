@@ -19,10 +19,14 @@ static const char *TAG = "DHT20";
 #define DHT20_POWER_ON_DELAY_MS   100   
 #define DHT20_MEASURE_DELAY_MS    80    
 #define DHT20_STATUS_CALIBRATED   0x18
+#define DHT20_HEALTH_CHECK_MS     10000  /* entre leituras: "estás aí?" (I2C probe) para detetar falhas cedo */
+#define DHT20_PROBE_TIMEOUT_MS    50
 
 static i2c_master_dev_handle_t s_dht20_handle = NULL;
 static MessageBufferHandle_t s_msg_buffer = NULL;
 static TaskHandle_t s_task_handle = NULL;
+static i2c_master_bus_handle_t s_bus_handle = NULL;   /* para o probe da verificação periódica */
+static bool s_had_error = false;                      /* só usado pela sensor_task */
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     uint8_t crc = 0xFF;
@@ -97,11 +101,43 @@ static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void
     }
 }
 
+static void mark_sensor_error(const char *why) {
+    if (!s_had_error) {
+        s_had_error = true;
+        system_status_set(SYS_STATUS_SENSOR_ERROR);
+        oplog_log(OPLOG_LEVEL_ERROR, OPLOG_SENSOR_FAILED, why);
+    }
+}
+
+/* Verificação periódica entre leituras: só um I2C probe ao endereço do DHT20 (poucos ms de
+ * barramento), para detetar a falha ou a recuperação sem esperar pela próxima leitura. */
+static void sensor_health_check(void) {
+    esp_err_t err = i2c_master_probe(s_bus_handle, DHT20_I2C_ADDR, DHT20_PROBE_TIMEOUT_MS);
+    if (err != ESP_OK) {
+        if (!s_had_error) ESP_LOGW(TAG, "Health check: DHT20 not responding (%s)", esp_err_to_name(err));
+        mark_sensor_error("DHT20 not responding (health check)");
+    } else if (s_had_error && dht20_check_and_init() == ESP_OK) {
+        s_had_error = false;
+        system_status_clear(SYS_STATUS_SENSOR_ERROR);
+        oplog_log(OPLOG_LEVEL_INFO, OPLOG_SENSOR_RECOVERED, "DHT20 sensor recovered (health check)");
+        ESP_LOGI(TAG, "Health check: DHT20 back");
+    }
+}
+
 static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample) {
+    TickType_t next_check = xTaskGetTickCount() + pdMS_TO_TICKS(DHT20_HEALTH_CHECK_MS);
     for (;;) {
-        int32_t remaining = (int32_t)(*next_sample - xTaskGetTickCount());
+        TickType_t now = xTaskGetTickCount();
+        int32_t remaining = (int32_t)(*next_sample - now);
         if (remaining <= 0) return;
-                if (ulTaskNotifyTake(pdTRUE, (TickType_t)remaining) > 0) {
+        int32_t to_check = (int32_t)(next_check - now);
+        if (to_check <= 0) {                              /* hora da verificação (antes da leitura) */
+            sensor_health_check();
+            next_check = xTaskGetTickCount() + pdMS_TO_TICKS(DHT20_HEALTH_CHECK_MS);
+            continue;
+        }
+        TickType_t wait = (TickType_t)((remaining < to_check) ? remaining : to_check);
+        if (ulTaskNotifyTake(pdTRUE, wait) > 0) {
             TickType_t new_next = last_sample + sampling_period_ticks();
             if (new_next != *next_sample) {               /* só se o período mudou mesmo */
                 *next_sample = new_next;
@@ -115,7 +151,7 @@ static void sensor_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
 
-    bool had_error = (system_status_get() & SYS_STATUS_SENSOR_ERROR) != 0;
+    s_had_error = (system_status_get() & SYS_STATUS_SENSOR_ERROR) != 0;
     TickType_t last_sample = xTaskGetTickCount();
     TickType_t next_sample = last_sample;             
 
@@ -135,26 +171,22 @@ static void sensor_task(void *arg) {
             sample.flags |= SAMPLE_FLAG_TIME_VALID;
         }
 
-        if (had_error) {
+        if (s_had_error) {
             dht20_check_and_init();
         }
 
         esp_err_t err = dht20_measure(&sample.temperature, &sample.humidity);
         if (err == ESP_OK) {
             sample.flags |= SAMPLE_FLAG_VALID;         
-            if (had_error) {
-                had_error = false;
+            if (s_had_error) {
+                s_had_error = false;
                 system_status_clear(SYS_STATUS_SENSOR_ERROR);
                 oplog_log(OPLOG_LEVEL_INFO, OPLOG_SENSOR_RECOVERED, "DHT20 sensor recovered");
             }
         } else {
             sample.temperature = 0.0f;
             sample.humidity = 0.0f;
-            if (!had_error) {
-                had_error = true;
-                system_status_set(SYS_STATUS_SENSOR_ERROR);
-                oplog_log(OPLOG_LEVEL_ERROR, OPLOG_SENSOR_FAILED, "DHT20 read failed - sensor offline");
-            }
+            mark_sensor_error("DHT20 read failed - sensor offline");
             ESP_LOGW(TAG, "Measurement seq %lu failed: %s", (unsigned long)sample.seq, esp_err_to_name(err));
         }
 
@@ -191,8 +223,7 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = false,
     };
-    i2c_master_bus_handle_t bus_handle;
-    esp_err_t ret = i2c_new_master_bus(&bus_cfg, &bus_handle);
+    esp_err_t ret = i2c_new_master_bus(&bus_cfg, &s_bus_handle);
     if (ret != ESP_OK) return ret;
 
     i2c_device_config_t dev_cfg = {
@@ -200,7 +231,7 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
         .device_address = DHT20_I2C_ADDR,
         .scl_speed_hz = 100000,
     };
-    ret = i2c_master_bus_add_device(bus_handle, &dev_cfg, &s_dht20_handle);
+    ret = i2c_master_bus_add_device(s_bus_handle, &dev_cfg, &s_dht20_handle);
     if (ret != ESP_OK) return ret;
 
     vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));

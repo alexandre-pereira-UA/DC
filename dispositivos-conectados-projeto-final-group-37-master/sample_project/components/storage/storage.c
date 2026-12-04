@@ -18,7 +18,8 @@ static const char *TAG = "STORAGE";
 #define MIN_FREE_SPACE_MB          5
 #define FREE_SPACE_CHECK_EVERY     30      
 #define AUDIT_LOG_FORMAT_VERSION   2       
-#define SD_RETRY_PERIOD_MS         3000    
+#define SD_RETRY_PERIOD_MS         3000 
+#define SD_HEALTH_CHECK_MS         10000   
 
 #define AUDIT_HEADER    "format_version,uptime_ms,utc_ms,level,code,message\n"
 #define AUDIT_OLD_PATH  "/sdcard/audit_v1.log"
@@ -164,6 +165,18 @@ static void try_remount(void) {
     s_lost_log_entries = 0;
 }
 
+/* Verificação periódica com o cartão OK: só pede o estado ao cartão (CMD13, poucos bytes de SPI).
+ * Se não responder, foi removido ou avariou: passa logo para o modo de erro e de remontagem. */
+static void check_card(void) {
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;   /* SPI ocupado: fica para a próxima */
+    esp_err_t err = sdmmc_get_status(s_card);
+    xSemaphoreGive(s_spi_mutex);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Health check: microSD not responding (%s)", esp_err_to_name(err));
+        card_lost();
+    }
+}
+
 static void handle_log_entry(const oplog_entry_t *entry) {
     if (!s_card_ok) { s_lost_log_entries++; return; }
 
@@ -260,13 +273,12 @@ static void storage_task(void *pvParameters) {
     }
 
     TickType_t next_retry = xTaskGetTickCount() + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
+    TickType_t next_check = xTaskGetTickCount() + pdMS_TO_TICKS(SD_HEALTH_CHECK_MS);
 
     for (;;) {
-        TickType_t timeout = portMAX_DELAY;
-        if (!s_card_ok) {
-            int32_t remaining = (int32_t)(next_retry - xTaskGetTickCount());
-            timeout = (remaining > 0) ? (TickType_t)remaining : 0;
-        }
+        /* Cartão em erro: acorda para a remontagem. Cartão OK: acorda para a verificação. */
+        int32_t remaining = (int32_t)((s_card_ok ? next_check : next_retry) - xTaskGetTickCount());
+        TickType_t timeout = (remaining > 0) ? (TickType_t)remaining : 0;
 
         QueueSetMemberHandle_t ready = xQueueSelectFromSet(s_input_set, timeout);
         if (ready == s_log_queue) {
@@ -277,9 +289,18 @@ static void storage_task(void *pvParameters) {
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) handle_sample(&sample);
         }
 
-        if (!s_card_ok && (int32_t)(xTaskGetTickCount() - next_retry) >= 0) {
+        TickType_t now = xTaskGetTickCount();
+        if (s_card_ok && (int32_t)(now - next_check) >= 0) {
+            check_card();
+            next_check = now + pdMS_TO_TICKS(SD_HEALTH_CHECK_MS);
+            if (!s_card_ok) next_retry = now + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
+        }
+        if (!s_card_ok && (int32_t)(now - next_retry) >= 0) {
             try_remount();
-            if (s_card_ok) notify_if_pending();
+            if (s_card_ok) {
+                notify_if_pending();
+                next_check = xTaskGetTickCount() + pdMS_TO_TICKS(SD_HEALTH_CHECK_MS);
+            }
             next_retry = xTaskGetTickCount() + pdMS_TO_TICKS(SD_RETRY_PERIOD_MS);
         }
     }

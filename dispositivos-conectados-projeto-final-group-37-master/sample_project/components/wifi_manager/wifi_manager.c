@@ -16,7 +16,7 @@ static const char *TAG = "WIFI_MGR";
 #define WIFI_RECONNECT_INTERVAL_MS  5000
 #define PROVISIONING_RETRY_MS       30000  /* RF10: password recusada -> tenta de vez em quando */
 #define WIFI_AUTH_FAIL_LIMIT        3      /* consecutive rejections before provisioning (RF10) */
-#define WIFI_LISTEN_INTERVAL        3      /* RF11: o rádio acorda 1 em cada 3 beacons */
+#define WIFI_LISTEN_INTERVAL        20      /* RF11: o rádio acorda 1 em cada 10 beacons */
 
 static esp_netif_t *s_sta_netif = NULL;
 static TimerHandle_t s_reconnect_timer = NULL;
