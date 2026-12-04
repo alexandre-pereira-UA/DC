@@ -23,20 +23,18 @@
 #include "wifi_manager.h"
 #include "timesync.h"
 #include "telemetry.h"
-#include "power_source.h"   /* RF19 */
-#include "power_mgmt.h"     /* RF11 */
+#include "power_source.h"   
+#include "power_mgmt.h"     
 
 static const char *TAG = "MAIN_APP";
 
-#define MSG_BUFFER_CAPACITY_SAMPLES  5     /* sensor -> dispatcher */
+#define MSG_BUFFER_CAPACITY_SAMPLES  5     
 #define DISPLAY_QUEUE_LEN            2
 #define STORAGE_QUEUE_LEN            16
 #define BLE_QUEUE_LEN                4
 #define OPLOG_QUEUE_LEN              16
 
 #if CONFIG_PM_PROFILING
-/* Diagnóstico RF11: a cada 30 s mostra o tempo em cada modo (SLEEP, APB_MIN, ...) e que locks
- * estão ativos. Desligar CONFIG_PM_PROFILING antes da medição final do RNF8. */
 static void pm_dump_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -46,16 +44,13 @@ static void pm_dump_task(void *arg) {
 }
 #endif
 
-/* RF11: no light sleep o ESP-IDF isola os GPIO (saídas e pull-ups desligados). Estes pinos têm de
- * manter o nível: sem isto o RST/CS do TFT e o CS do SD ficam a flutuar e o ecrã pode fazer reset
- * (ecrã preto) ou o cartão ver comandos falsos. */
 static void keep_pins_in_sleep(void) {
     const gpio_num_t pins[] = {
-        PIN_TFT_RST, PIN_TFT_CS, PIN_TFT_DC,      /* ecrã */
-        PIN_SD_CS,                                /* cartão SD */
-        PIN_SPI_CLK, PIN_SPI_MOSI,                /* barramento SPI parado no nível de repouso */
-        PIN_STATUS_LED,                           /* LED WS2812: linha de dados sem ruído */
-        PIN_PPK_MARKER,                           /* RF16: marcador do D0 da PPK2 */
+        PIN_TFT_RST, PIN_TFT_CS, PIN_TFT_DC,      
+        PIN_SD_CS,                                
+        PIN_SPI_CLK, PIN_SPI_MOSI,                
+        PIN_STATUS_LED,                           
+        PIN_PPK_MARKER,                           
     };
     for (size_t i = 0; i < sizeof(pins) / sizeof(pins[0]); i++) {
         gpio_sleep_sel_dis(pins[i]);
@@ -83,7 +78,6 @@ void app_main(void) {
     status_led_selftest();
     ESP_ERROR_CHECK(status_led_start_task());
 
-    /* Barramento SPI partilhado pelo TFT e pelo cartão SD (ADR 0002) */
     SemaphoreHandle_t spi_mutex = xSemaphoreCreateMutex();
     assert(spi_mutex != NULL);
     spi_bus_config_t bus_cfg = {
@@ -105,7 +99,6 @@ void app_main(void) {
         system_status_set(SYS_STATUS_CONFIG_ERROR);
     }
 
-    /* RF19: depois do config_init, porque lê o bloco "power" do config */
     if (power_source_init() != ESP_OK) {
         ESP_LOGE(TAG, "Power source init failed: battery reported as 100%%");
     }
@@ -125,7 +118,7 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(sample_hub_init(MSG_BUFFER_CAPACITY_SAMPLES));
 
-    QueueHandle_t live_queue = sample_hub_subscribe("live", 2);   /* RF14: observadores CoAP */
+    QueueHandle_t live_queue = sample_hub_subscribe("live", 2);   
     assert(live_queue != NULL);
 
     QueueHandle_t display_queue = sample_hub_subscribe("display", DISPLAY_QUEUE_LEN);
@@ -162,7 +155,6 @@ void app_main(void) {
         system_status_set(SYS_STATUS_SENSOR_ERROR);
     }
 
-    /* RF11: light sleep só depois de todos os pinos estarem configurados e fixos para o sono */
     keep_pins_in_sleep();
     if (power_mgmt_init() != ESP_OK) {
         ESP_LOGE(TAG, "Power management not active");

@@ -138,7 +138,7 @@ static bool lcd_flush_rows(int y0, int y1) {
     }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "LCD transmit failed (rows %d-%d): %s", y0, y1, esp_err_to_name(err));
-        return false;                       /* update_cell limpa o "shown" e volta a tentar */
+        return false;                       
     }
     return true;
 }

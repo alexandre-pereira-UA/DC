@@ -1,7 +1,6 @@
 #pragma once
-/* Cabeçalho privado do componente BLE: serviço de configuração proprietário (RF9) usado
- * para o aprovisionamento no terreno (RF10). Não está em include/: apenas ble_gap.c e
- * ble_task.c o utilizam. */
+/* Cabeçalho privado do componente BLE: serviço de configuração proprietário usado
+ * para o aprovisionamento no terreno.*/
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"

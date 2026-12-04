@@ -19,14 +19,14 @@ static const char *TAG = "DHT20";
 #define DHT20_POWER_ON_DELAY_MS   100   
 #define DHT20_MEASURE_DELAY_MS    80    
 #define DHT20_STATUS_CALIBRATED   0x18
-#define DHT20_HEALTH_CHECK_MS     10000  /* entre leituras: "estás aí?" (I2C probe) para detetar falhas cedo */
+#define DHT20_HEALTH_CHECK_MS     10000  
 #define DHT20_PROBE_TIMEOUT_MS    50
 
 static i2c_master_dev_handle_t s_dht20_handle = NULL;
 static MessageBufferHandle_t s_msg_buffer = NULL;
 static TaskHandle_t s_task_handle = NULL;
-static i2c_master_bus_handle_t s_bus_handle = NULL;   /* para o probe da verificação periódica */
-static bool s_had_error = false;                      /* só usado pela sensor_task */
+static i2c_master_bus_handle_t s_bus_handle = NULL;   
+static bool s_had_error = false;                      
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     uint8_t crc = 0xFF;
@@ -109,8 +109,7 @@ static void mark_sensor_error(const char *why) {
     }
 }
 
-/* Verificação periódica entre leituras: só um I2C probe ao endereço do DHT20 (poucos ms de
- * barramento), para detetar a falha ou a recuperação sem esperar pela próxima leitura. */
+
 static void sensor_health_check(void) {
     esp_err_t err = i2c_master_probe(s_bus_handle, DHT20_I2C_ADDR, DHT20_PROBE_TIMEOUT_MS);
     if (err != ESP_OK) {
@@ -131,7 +130,7 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
         int32_t remaining = (int32_t)(*next_sample - now);
         if (remaining <= 0) return;
         int32_t to_check = (int32_t)(next_check - now);
-        if (to_check <= 0) {                              /* hora da verificação (antes da leitura) */
+        if (to_check <= 0) {                             
             sensor_health_check();
             next_check = xTaskGetTickCount() + pdMS_TO_TICKS(DHT20_HEALTH_CHECK_MS);
             continue;
@@ -139,7 +138,7 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
         TickType_t wait = (TickType_t)((remaining < to_check) ? remaining : to_check);
         if (ulTaskNotifyTake(pdTRUE, wait) > 0) {
             TickType_t new_next = last_sample + sampling_period_ticks();
-            if (new_next != *next_sample) {               /* só se o período mudou mesmo */
+            if (new_next != *next_sample) {              
                 *next_sample = new_next;
                 ESP_LOGI(TAG, "Sampling period changed to %lu s", (unsigned long)config_get_sampling_period());
             }

@@ -3,8 +3,8 @@
 #include "esp_err.h"
 
 /**
- * RF19: nível de carga da fonte de alimentação.
- *   "usb"       : alimentado por USB, sem bateria -> 100 % (indicação do docente)
+ * Nível de carga da fonte de alimentação.
+ *   "usb"       : alimentado por USB, sem bateria -> 100 % 
  *   "simulated" : bateria virtual, descarregada com a corrente de cada estado (power.*_ma no config)
  * Sem tarefa nem temporizador: a descarga é integrada em cada leitura do nível.
  */

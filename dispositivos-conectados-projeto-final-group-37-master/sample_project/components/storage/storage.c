@@ -165,10 +165,8 @@ static void try_remount(void) {
     s_lost_log_entries = 0;
 }
 
-/* Verificação periódica com o cartão OK: só pede o estado ao cartão (CMD13, poucos bytes de SPI).
- * Se não responder, foi removido ou avariou: passa logo para o modo de erro e de remontagem. */
 static void check_card(void) {
-    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;   /* SPI ocupado: fica para a próxima */
+    if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;   
     esp_err_t err = sdmmc_get_status(s_card);
     xSemaphoreGive(s_spi_mutex);
     if (err != ESP_OK) {
@@ -276,7 +274,6 @@ static void storage_task(void *pvParameters) {
     TickType_t next_check = xTaskGetTickCount() + pdMS_TO_TICKS(SD_HEALTH_CHECK_MS);
 
     for (;;) {
-        /* Cartão em erro: acorda para a remontagem. Cartão OK: acorda para a verificação. */
         int32_t remaining = (int32_t)((s_card_ok ? next_check : next_retry) - xTaskGetTickCount());
         TickType_t timeout = (remaining > 0) ? (TickType_t)remaining : 0;
 

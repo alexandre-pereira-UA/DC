@@ -98,10 +98,6 @@ static int append_versioned_text(struct os_mbuf *om, const char *text) {
     return os_mbuf_append(om, text, strlen(text)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-/* Formato v1 de escrita, em duas formas equivalentes (ADR 0015):
- *   binário: 0x01 + valor            (ex.: 01 4D 65 75 = "Meu")
- *   texto:   "1:" + valor em UTF-8   (ex.: 1:Meu)  -> nRF Connect com o tipo TEXT
- * Devolve em val/val_len o valor sem o prefixo e em is_text a forma usada. */
 static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t buf_size,
                             uint16_t max_value, const uint8_t **val, uint16_t *val_len, bool *is_text) {
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
@@ -118,7 +114,7 @@ static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uin
         *val_len = len - 2;
         *is_text = true;
     } else {
-        return BLE_ATT_ERR_VALUE_NOT_ALLOWED;          /* versão desconhecida */
+        return BLE_ATT_ERR_VALUE_NOT_ALLOWED;         
     }
     return (*val_len <= max_value) ? 0 : BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }
@@ -133,7 +129,6 @@ static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *v
     return 0;
 }
 
-/* "30" -> 30; só dígitos, 1..3600 */
 static bool parse_period_text(const uint8_t *val, uint16_t len, uint16_t *out) {
     if (len == 0 || len > 4) return false;
     uint32_t v = 0;
@@ -177,7 +172,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 return os_mbuf_append(ctxt->om, value, sizeof(value)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
             }
             default:
-                return BLE_ATT_ERR_READ_NOT_PERMITTED;   /* a password nunca se lê (RNF6) */
+                return BLE_ATT_ERR_READ_NOT_PERMITTED;   
         }
     }
 
@@ -193,7 +188,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 if (!parse_period_text(val, val_len, &period)) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
             } else {
                 if (val_len != 2) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                period = (uint16_t)(val[0] | (val[1] << 8));       /* uint16 little-endian */
+                period = (uint16_t)(val[0] | (val[1] << 8));      
             }
             if (period < 1 || period > 3600) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
             ble_config_cmd_t cmd = { .type = CMD_SET_PERIOD, .value = period };
@@ -209,7 +204,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
             rc = read_write_value(ctxt, buf, sizeof(buf), PASS_MAX_LEN, &val, &val_len, &is_text);
             if (rc == 0 && val_len != 0 && (val_len < 8 || val_len > 63)) rc = BLE_ATT_ERR_VALUE_NOT_ALLOWED;
             if (rc == 0) {
-                ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)val_len);   /* nunca o valor */
+                ESP_LOGI(TAG, "Password staged (%u characters)", (unsigned)val_len);  
                 rc = stage_text(s_staged_pass, sizeof(s_staged_pass), &s_has_pass, val, val_len);
             }
             memset(buf, 0, sizeof(buf));
@@ -227,7 +222,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                                     (val_len == 5 && strncmp((const char *)val, "apply", 5) == 0))
                                  : (val_len == 1 && val[0] == CMD_APPLY_NETWORK);
             if (!apply) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
-            if (!s_has_ssid && !s_has_pass && !s_has_uri) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;  /* nada a aplicar */  /* falta o SSID */
+            if (!s_has_ssid && !s_has_pass && !s_has_uri) return BLE_ATT_ERR_VALUE_NOT_ALLOWED;  
             ble_config_cmd_t cmd = { .type = CMD_APPLY };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
@@ -342,8 +337,6 @@ void ble_config_process_next_cmd(void) {
     has_uri = s_has_uri;
     xSemaphoreGive(s_stage_mutex);
 
-    /* O que não foi escrito mantém o valor atual (ex.: mudar só o URI, RF7').
-     * SSID novo sem password = rede aberta, como antes. */
     if (!has_ssid) {
         config_get_wifi_ssid(ssid, sizeof(ssid));
         if (!has_pass) config_get_wifi_pass(pass, sizeof(pass));

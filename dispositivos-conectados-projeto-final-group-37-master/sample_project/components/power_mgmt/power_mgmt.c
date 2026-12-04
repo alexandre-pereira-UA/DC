@@ -6,7 +6,7 @@
 
 static const char *TAG = "POWER_MGMT";
 
-#define MIN_CPU_FREQ_MHZ   40      /* XTAL: o mínimo do ESP32-C6 */
+#define MIN_CPU_FREQ_MHZ   40
 
 esp_err_t power_mgmt_init(void) {
 #if CONFIG_PM_ENABLE

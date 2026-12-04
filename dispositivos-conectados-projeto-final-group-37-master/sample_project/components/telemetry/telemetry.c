@@ -38,10 +38,9 @@ typedef struct {
 
 static const transport_t *const s_transports[] = { &transport_mqtt, &transport_coap };
 
-/* Só usados pela telemetry_task */
 static const transport_t *s_transport = NULL;
 static char s_uri[URI_MAX_LEN] = "";
-static uint32_t s_psk_hash = 0;                    /* muda a PSK com o mesmo URI: também reinicia */
+static uint32_t s_psk_hash = 0;                    
 static inflight_t s_inflight[TX_WINDOW];
 static size_t s_inflight_count = 0;
 static bool s_have_last_sent = false;
@@ -51,12 +50,11 @@ static TaskHandle_t s_task = NULL;
 static QueueHandle_t s_ack_queue = NULL;
 static volatile bool s_broker_connected = false;
 static volatile uint32_t s_epoch = 0;
-static volatile bool s_reconfigure = false;        /* RF13: CONFIG_CHANGED recebido */
-static volatile bool s_echo_pending = false;       /* RF7': eco por enviar */
+static volatile bool s_reconfigure = false;       
+static volatile bool s_echo_pending = false;      
 static volatile int s_echo_id = -1;
-static QueueHandle_t s_live_queue = NULL;          /* RF14: cópia de cada leitura nova (dispatcher) */
+static QueueHandle_t s_live_queue = NULL;         
 
-/* ------------------------------------- payloads -------------------------------------------- */
 
 static void utc_to_iso(int64_t utc_ms, char out[25]) {
     time_t secs = (time_t)(utc_ms / 1000);
@@ -76,7 +74,7 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON_AddNumberToObject(root, "node_id", config_get_node_id());
     cJSON_AddNumberToObject(root, "seq", sample->seq);
     cJSON_AddNumberToObject(root, "pending", storage_get_pending_count());
-    cJSON_AddNumberToObject(root, "battery_pct", power_source_get_level());   /* RF19 */
+    cJSON_AddNumberToObject(root, "battery_pct", power_source_get_level());   
     cJSON_AddStringToObject(root, "power_source", power_source_name());
     cJSON_AddNumberToObject(root, "uptime_ms", (double)sample->uptime_ms);
 
@@ -101,37 +99,36 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
 
 static void make_path(char *out, size_t len, const char *suffix) {
     char base[64] = "";
-    config_get_telemetry_topic(base, sizeof(base));     /* "econode/1036/" */
+    config_get_telemetry_topic(base, sizeof(base));     
     snprintf(out, len, "%s%s", base, suffix);
 }
 
-/* ------------------------------- RF16: medições por transporte ----------------------------- */
 
-#define STATS_EVERY            10      /* resumo a cada N leituras entregues */
-#define DTLS_RECORD_OVERHEAD   29      /* cabeçalho 13 + nonce 8 + tag 8 (AES-128-CCM-8): confirmar no Wireshark */
+#define STATS_EVERY            10      
+#define DTLS_RECORD_OVERHEAD   29     
 
 typedef struct {
-    uint32_t sent;              /* envios de leituras (inclui reenvios) */
-    uint32_t resent;            /* leituras enviadas mais do que uma vez */
-    uint32_t delivered;         /* confirmadas (PUBACK / ACK) */
-    uint32_t lost;              /* envios sem confirmação */
-    uint64_t payload_bytes;     /* JSON */
-    uint64_t message_bytes;     /* mensagem do protocolo (pedido + confirmação), sem IP/TCP/UDP */
-    uint32_t restores;          /* restabelecimentos medidos */
+    uint32_t sent;             
+    uint32_t resent;            
+    uint32_t delivered;         
+    uint32_t lost;              
+    uint64_t payload_bytes;     
+    uint64_t message_bytes;     
+    uint32_t restores;         
     uint64_t restore_ms_sum;
     uint32_t restore_ms_max;
     uint32_t restore_ms_last;
 } link_stats_t;
 
 static link_stats_t s_stats;
-static volatile uint32_t s_down_since_ms = 0;  /* perda detetada (callback do transporte); 0 = ligado */
-static volatile uint32_t s_lost_pending = 0;   /* contados nos callbacks, somados pela tarefa */
+static volatile uint32_t s_down_since_ms = 0;  
+static volatile uint32_t s_lost_pending = 0;  
 static uint32_t s_max_sent_seq = 0;
 static bool s_any_sent = false;
 static uint32_t s_delivered_at_last_report = 0;
 static bool s_marker = false;
 
-static size_t varint_len(size_t v) {    /* "remaining length" do MQTT */
+static size_t varint_len(size_t v) {    
     return v < 128 ? 1 : v < 16384 ? 2 : v < 2097152 ? 3 : 4;
 }
 
@@ -142,19 +139,17 @@ static size_t coap_option_len(uint32_t delta, size_t len) {
     return n + len;
 }
 
-/* Bytes do protocolo de aplicação de um envio + a sua confirmação (sem cabeçalhos IP/TCP/UDP) */
 static size_t message_size(const char *uri, const char *path, size_t payload_len) {
     if (strncmp(uri, "mqtt://", 7) == 0 || strncmp(uri, "ws://", 5) == 0) {
-        size_t rl = 2 + strlen(path) + 2 + payload_len;      /* tópico + packet id + payload */
+        size_t rl = 2 + strlen(path) + 2 + payload_len;      
         size_t publish = 1 + varint_len(rl) + rl;
         size_t puback = 4;
-        if (uri[0] == 'w') {                                   /* frames WebSocket */
-            publish += 2 + (publish < 126 ? 0 : 2) + 4;       /* cliente -> servidor: com máscara */
+        if (uri[0] == 'w') {                                   
+            publish += 2 + (publish < 126 ? 0 : 2) + 4;      
             puback += 2;
         }
         return publish + puback;
     }
-    /* CoAP: cabeçalho 4 + token 4 + Uri-Path + Content-Format + 0xFF + payload; ACK = 4 + token 4 */
     size_t pdu = 4 + 4, last = 0;
     const char *p = path;
     while (*p) {
@@ -172,8 +167,7 @@ static size_t message_size(const char *uri, const char *path, size_t payload_len
     return pdu + ack;
 }
 
-/* Pino marcador para a PPK2 (entrada digital D0): alto desde o envio até à última confirmação,
- * para medir a energia de cada entrega no perfil de consumo. */
+
 static void marker(bool on) {
 #ifdef PIN_PPK_MARKER
     if (on != s_marker) gpio_set_level(PIN_PPK_MARKER, on);
@@ -204,10 +198,9 @@ static void stats_reset(void) {
 
 static uint32_t now_ms(void) {
     uint32_t ms = (uint32_t)(esp_timer_get_time() / 1000);
-    return ms ? ms : 1;                         /* 0 está reservado para "ligado" */
+    return ms ? ms : 1;                         
 }
 
-/* Nome para os logs: distingue as variantes do mesmo transporte pelo esquema do URI */
 static const char *label_for(const char *uri) {
     if (strncmp(uri, "coaps://", 8) == 0) return "CoAPS";
     if (strncmp(uri, "coap://", 7) == 0)  return "CoAP";
@@ -225,9 +218,9 @@ static int publish_sample(const sensor_sample_t *sample) {
 
     size_t payload_len = strlen(payload);
     marker(true);
-    system_status_set(SYS_STATUS_TX_ACTIVE);       /* pulso amarelo por transmissão (RF3) */
+    system_status_set(SYS_STATUS_TX_ACTIVE);       
     int msg_id = s_transport->send(topic, payload, payload_len);
-    system_status_clear(SYS_STATUS_TX_ACTIVE);     /* o latch do LED mantém-no >= 300 ms */
+    system_status_clear(SYS_STATUS_TX_ACTIVE);     
     cJSON_free(payload);
     if (msg_id < 0) return -1;
 
@@ -243,7 +236,6 @@ static int publish_sample(const sensor_sample_t *sample) {
     return msg_id;
 }
 
-/* RF7': eco do estado corrente da configuração (sem segredos) */
 static void send_echo(void) {
     if (!s_echo_pending || !s_broker_connected || s_transport == NULL) return;
     char *echo = config_build_echo();
@@ -259,7 +251,6 @@ static void send_echo(void) {
     }
 }
 
-/* ------------------------------------ entrega ---------------------------------------------- */
 
 static void reset_inflight(void) {
     int dropped;
@@ -271,7 +262,7 @@ static void reset_inflight(void) {
 }
 
 static void process_acks(void) {
-    uint32_t lost = s_lost_pending;             /* envios sem confirmação vistos pelos callbacks */
+    uint32_t lost = s_lost_pending;            
     if (lost) {
         s_lost_pending = 0;
         s_stats.lost += lost;
@@ -297,7 +288,7 @@ static void process_acks(void) {
     esp_err_t err = storage_ack_up_to(ack_seq);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "ack_up_to(%lu) failed: %s", (unsigned long)ack_seq, esp_err_to_name(err));
-        return;                                     /* mantém as entradas: tenta no próximo ciclo */
+        return;                                    
     }
     ESP_LOGI(TAG, "Delivered up to seq %lu (%lu pending)",
              (unsigned long)ack_seq, (unsigned long)storage_get_pending_count());
@@ -308,7 +299,6 @@ static void process_acks(void) {
     s_stats.delivered += done;
     if (s_inflight_count == 0) marker(false);
 
-    /* Restabelecimento = da perda detetada até à 1.ª entrega confirmada depois dela (igual nos 3) */
     uint32_t down = s_down_since_ms;
     if (down != 0) {
         uint32_t ms = now_ms() - down;
@@ -345,8 +335,6 @@ static void send_pending(void) {
     }
 }
 
-/* ------------------------------- RF13: troca de transporte --------------------------------- */
-
 static const transport_callbacks_t s_callbacks;
 
 static const transport_t *transport_for(const char *uri) {
@@ -359,7 +347,7 @@ static const transport_t *transport_for(const char *uri) {
 static uint32_t current_psk_hash(void) {
     char id[65] = "", key[65] = "";
     config_get_coap_psk(id, sizeof(id), key, sizeof(key));
-    uint32_t h = 5381;                              /* djb2: só para detetar mudanças */
+    uint32_t h = 5381;                             
     for (const char *p = id; *p; p++) h = h * 33u + (uint8_t)*p;
     h = h * 33u + 0xFFu;
     for (const char *p = key; *p; p++) h = h * 33u + (uint8_t)*p;
@@ -367,11 +355,6 @@ static uint32_t current_psk_hash(void) {
     return h;
 }
 
-/**
- * Aplica o URI da configuração. Se mudou: pára o transporte atual (síncrono), esquece os envios
- * sem confirmação e arranca o novo. Os registos pendentes estão no cartão, por isso nada se perde:
- * os que estavam em voo são reenviados pelo novo transporte (at-least-once, dedupe por seq).
- */
 static void apply_transport_config(void) {
     char uri[URI_MAX_LEN] = "";
     config_get_telemetry_uri(uri, sizeof(uri));
@@ -410,13 +393,11 @@ static void apply_transport_config(void) {
              (unsigned long)storage_get_pending_count());
 }
 
-/* RF14: a leitura mais recente vai para o transporte (CoAP: notifica os observadores).
- * Independente do servidor de telemetria estar ligado. */
 static void forward_live(void) {
     sensor_sample_t sample;
     bool have = false;
     while (s_live_queue && xQueueReceive(s_live_queue, &sample, 0) == pdTRUE) {
-        have = true;                                /* fica só a mais recente */
+        have = true;                                
     }
     if (!have || s_transport == NULL || s_transport->live == NULL) return;
     char *json = build_telemetry_payload(&sample);
@@ -426,7 +407,6 @@ static void forward_live(void) {
     }
 }
 
-/* ------------------------------------- tarefa ---------------------------------------------- */
 
 static void telemetry_task(void *arg) {
     (void)arg;
@@ -450,16 +430,15 @@ static void telemetry_task(void *arg) {
     }
 }
 
-/* -------------------------------- callbacks do transporte ---------------------------------- */
 
 static void on_connected(void) {
     s_broker_connected = true;
     s_epoch++;
-    s_echo_pending = true;                          /* cada ligação começa com o eco (RF7') */
+    s_echo_pending = true;                          
     system_status_set(SYS_STATUS_SERVER_UP);
     ESP_LOGI(TAG, "Connected to telemetry server");
     oplog_log(OPLOG_LEVEL_INFO, OPLOG_TELEMETRY_CONNECTED, "Telemetry server connected");
-    config_network_confirmed();                     /* termina um ensaio de rede em curso */
+    config_network_confirmed();                    
     xTaskNotifyGive(s_task);
 }
 
@@ -468,14 +447,14 @@ static void on_disconnected(void) {
     s_broker_connected = false;
     system_status_clear(SYS_STATUS_SERVER_UP | SYS_STATUS_TX_ACTIVE);
     if (was_connected) {
-        if (s_down_since_ms == 0) s_down_since_ms = now_ms();   /* RF16 */
+        if (s_down_since_ms == 0) s_down_since_ms = now_ms();   
         ESP_LOGW(TAG, "Disconnected from telemetry server");
         oplog_log(OPLOG_LEVEL_WARN, OPLOG_TELEMETRY_DISCONNECTED, "Telemetry server disconnected");
     }
 }
 
 static void on_delivered(int id) {
-    if (id == s_echo_id) {                          /* o eco não está na fila do cartão */
+    if (id == s_echo_id) {                        
         s_echo_id = -1;
         return;
     }
@@ -488,11 +467,11 @@ static void on_delivered(int id) {
 static void on_lost(int id) {
     if (id == s_echo_id) {
         s_echo_id = -1;
-        s_echo_pending = true;                      /* reenvia o eco na próxima ligação/ciclo */
+        s_echo_pending = true;                     
         return;
     }
     ESP_LOGW(TAG, "id %d not confirmed: resending from the cursor", id);
-    s_lost_pending++;                               /* RF16 */
+    s_lost_pending++;                               
     s_epoch++;
     xTaskNotifyGive(s_task);
 }
@@ -512,7 +491,6 @@ static const transport_callbacks_t s_callbacks = {
     .on_command = on_command,
 };
 
-/* CONFIG_CHANGED: pode ter mudado o URI (RF13); ambos os eventos pedem eco (RF7') */
 static void on_config_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)data;
     if (id == CONFIG_EVENT_CHANGED) s_reconfigure = true;
@@ -530,7 +508,6 @@ esp_err_t telemetry_start(QueueHandle_t live_queue) {
     s_ack_queue = xQueueCreate(ACK_QUEUE_LEN, sizeof(int));
     if (!s_ack_queue) return ESP_ERR_NO_MEM;
 
-    /* A tarefa arranca sempre: sem URI válido fica à espera de configuração (BLE ou ficheiro) */
     if (xTaskCreate(telemetry_task, "telemetry_task", 6144, NULL, 4, &s_task) != pdPASS) return ESP_FAIL;
 
     esp_err_t err = storage_set_pending_listener(s_task);

@@ -89,7 +89,7 @@ static void led_task(void *arg) {
 
             if (remaining > 0) wait_ticks = (TickType_t)remaining;
         }
-        if (provisioning) {                      /* acorda a tempo da próxima troca de cor */
+        if (provisioning) {                      
             int32_t to_blink = (int32_t)(blink_next - xTaskGetTickCount());
             TickType_t t = (to_blink > 0) ? (TickType_t)to_blink : 0;
             if (t < wait_ticks) wait_ticks = t;

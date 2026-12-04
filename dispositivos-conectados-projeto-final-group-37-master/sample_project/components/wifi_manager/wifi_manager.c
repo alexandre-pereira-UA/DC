@@ -14,22 +14,21 @@
 static const char *TAG = "WIFI_MGR";
 
 #define WIFI_RECONNECT_INTERVAL_MS  5000
-#define PROVISIONING_RETRY_MS       30000  /* RF10: password recusada -> tenta de vez em quando */
-#define WIFI_AUTH_FAIL_LIMIT        3      /* consecutive rejections before provisioning (RF10) */
-#define WIFI_LISTEN_INTERVAL        20      /* RF11: o rádio acorda 1 em cada 10 beacons */
+#define PROVISIONING_RETRY_MS       30000 
+#define WIFI_AUTH_FAIL_LIMIT        3      
+#define WIFI_LISTEN_INTERVAL        20     
 
 static esp_netif_t *s_sta_netif = NULL;
 static TimerHandle_t s_reconnect_timer = NULL;
 static bool s_is_connected = false;
 static bool s_wifi_started = false;
-static bool s_associated = false;          /* associated with an AP (may still lack an IP) */
-static bool s_retry_enabled = false;       /* false while waiting for config in provisioning */
-static bool s_reconfigure_pending = false; /* new credentials: apply after the disconnect event */
-static bool s_slow_retry = false;          /* provisioning by rejected password: keep trying slowly */
-static bool s_wifi_was_up = true;          /* audit.log: regista só a 1.ª desconexão */
+static bool s_associated = false;          
+static bool s_retry_enabled = false;      
+static bool s_reconfigure_pending = false; 
+static bool s_slow_retry = false;          
+static bool s_wifi_was_up = true;          
 static uint32_t s_auth_failures = 0;
 
-/* Reasons that mean "wrong credentials", not "AP temporarily absent" */
 static bool is_auth_failure(uint8_t reason) {
     return reason == WIFI_REASON_AUTH_FAIL ||
            reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
@@ -65,7 +64,6 @@ static void stop_slow_retry(void) {
     }
 }
 
-/* Fills the station config from the config module; the caller wipes it after use */
 static void load_sta_config(wifi_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     config_get_wifi_ssid((char *)cfg->sta.ssid, sizeof(cfg->sta.ssid));
@@ -80,11 +78,10 @@ static esp_err_t set_sta_config_from_config(void) {
     wifi_config_t cfg;
     load_sta_config(&cfg);
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
-    memset(&cfg, 0, sizeof(cfg));                    /* do not leave the password on the stack */
+    memset(&cfg, 0, sizeof(cfg));                   
     return err;
 }
 
-/* True if the driver already uses the SSID/password stored in config */
 static bool driver_matches_config(void) {
     wifi_config_t current, wanted;
     if (esp_wifi_get_config(WIFI_IF_STA, &current) != ESP_OK) return false;
@@ -96,7 +93,6 @@ static bool driver_matches_config(void) {
     return same;
 }
 
-/* Connects with the credentials in config, at boot or after provisioning (lab: Wi-Fi, 2.4) */
 static void apply_network_config(void) {
     stop_slow_retry();
     if (!config_has_valid_wifi()) {
@@ -112,19 +108,19 @@ static void apply_network_config(void) {
     if (!s_wifi_started) {
         esp_err_t err = esp_wifi_set_mode(WIFI_MODE_STA);
         if (err == ESP_OK) err = set_sta_config_from_config();
-        if (err == ESP_OK) err = esp_wifi_start();     /* WIFI_EVENT_STA_START -> esp_wifi_connect() */
+        if (err == ESP_OK) err = esp_wifi_start();     
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Wi-Fi start failed: %s", esp_err_to_name(err));
             return;
         }
         s_wifi_started = true;
-        esp_wifi_set_ps(WIFI_PS_MAX_MODEM);            /* RF11: o rádio dorme entre beacons */
-        esp_wifi_set_max_tx_power(52);                 /* RF11 + menos picos de corrente: 13 dBm */
+        esp_wifi_set_ps(WIFI_PS_MAX_MODEM);            
+        esp_wifi_set_max_tx_power(52);                 
     } else if (s_associated) {
-        s_reconfigure_pending = true;                  /* finish in the STA_DISCONNECTED handler */
+        s_reconfigure_pending = true;                
         esp_wifi_disconnect();
     } else {
-        esp_wifi_disconnect();                         /* stop a pending attempt, if any */
+        esp_wifi_disconnect();                         
         set_sta_config_from_config();
         esp_wifi_connect();
     }
@@ -136,11 +132,10 @@ static void reconnect_timer_cb(TimerHandle_t timer) {
     if (s_retry_enabled || s_slow_retry) esp_wifi_connect();
 }
 
-/* CONFIG_CHANGED (ADR 0011): react only if the network part of the config changed,
- * or if the node is waiting for configuration (provisioning) */
+
 static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
-    if (!config_has_valid_wifi()) return;              /* still nothing to connect to */
+    if (!config_has_valid_wifi()) return;              
     bool provisioning = (system_status_get() & SYS_STATUS_PROVISIONING) != 0;
     if (provisioning || !s_wifi_started || !driver_matches_config()) {
         apply_network_config();
@@ -166,16 +161,16 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
                 s_is_connected = false;
                 system_status_clear(SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP);
 
-                if (s_reconfigure_pending) {           /* old link closed: use the new credentials */
+                if (s_reconfigure_pending) {           
                     s_reconfigure_pending = false;
                     set_sta_config_from_config();
                     esp_wifi_connect();
                     break;
                 }
-                if (!s_retry_enabled) {                /* provisioning */
+                if (!s_retry_enabled) {                
                     if (s_slow_retry && s_reconnect_timer) xTimerStart(s_reconnect_timer, 0);
                     break;
-                }          /* provisioning: wait for new config */
+                }          
 
                 if (is_auth_failure(info->reason)) {
                     s_auth_failures++;
@@ -189,11 +184,10 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
                         break;
                     }
                 } else {
-                    /* AP absent or out of range: keep retrying, not a config problem (RNF2) */
                     ESP_LOGW(TAG, "Disconnected (reason %d): retrying in %d ms", info->reason,
                              WIFI_RECONNECT_INTERVAL_MS);
                 }
-                if (s_wifi_was_up) {                   /* só a primeira, não cada tentativa */
+                if (s_wifi_was_up) {                  
                     oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_DISCONNECTED, "Wi-Fi disconnected. Reconnecting...");
                     s_wifi_was_up = false;
                 }
@@ -215,7 +209,6 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
         oplog_log(OPLOG_LEVEL_INFO, OPLOG_WIFI_CONNECTED, "Wi-Fi connected and IPv4 acquired");
         s_wifi_was_up = true;
 
-        /* Provisioning ends only when the whole network config is valid (Wi-Fi + server URI) */
         if (was_provisioning && config_has_valid_network()) {
             system_status_clear(SYS_STATUS_PROVISIONING);
             oplog_log(OPLOG_LEVEL_INFO, OPLOG_WIFI_PROVISIONED, "Provisioning completed");
@@ -250,7 +243,6 @@ esp_err_t wifi_manager_init(void) {
 
 esp_err_t wifi_manager_start(void) {
     if (!config_has_valid_network()) {
-        /* RF10: no valid network config -> provisioning. With an SSID we still try to connect */
         enter_provisioning("No valid network configuration");
         if (!config_has_valid_wifi()) return ESP_OK;
     }

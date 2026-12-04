@@ -17,7 +17,6 @@ static int battery_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     return os_mbuf_append(ctxt->om, &level, sizeof(level)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-/* Sem cifra: o nível de carga não é um dado sensível (como o ESS) */
 static const struct ble_gatt_svc_def s_battery_svcs[] = {
     {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
@@ -45,6 +44,6 @@ void ble_battery_update(void) {
     uint8_t level = power_source_get_level();
     if (level != s_last_level && s_level_handle != 0) {
         s_last_level = level;
-        ble_gatts_chr_updated(s_level_handle);   /* só chega a quem ativou as notificações */
+        ble_gatts_chr_updated(s_level_handle);   
     }
 }

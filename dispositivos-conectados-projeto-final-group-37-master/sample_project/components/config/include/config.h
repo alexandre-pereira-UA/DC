@@ -13,11 +13,10 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex);
 
 ESP_EVENT_DECLARE_BASE(CONFIG_EVENT);
 enum {
-    CONFIG_EVENT_CHANGED,   /* algum valor mudou (sensor, Wi-Fi, telemetria reagem) */
-    CONFIG_EVENT_STATE,     /* só mudou o estado do ensaio de rede (confirmado): apenas eco */
+    CONFIG_EVENT_CHANGED,   
+    CONFIG_EVENT_STATE,    
 };
 
-/** Origem de uma alteração (aparece no eco e no audit.log). */
 typedef enum {
     CONFIG_SRC_FILE = 0,
     CONFIG_SRC_BLE,
@@ -30,20 +29,19 @@ typedef struct {
     uint8_t  min_duty_pct;
     uint16_t hysteresis_mv;
     uint16_t pot_full_scale_mv;
-    uint16_t screen_timeout_s;    /* RF11: apaga o ecrã sem atividade (0 = sempre aceso) */
+    uint16_t screen_timeout_s;  
 } backlight_config_t;
 
 void config_get_backlight(backlight_config_t *out);
 
-/** RF19: fonte de alimentação ("usb" ou bateria virtual "simulated") */
 typedef struct {
     bool     simulated;
-    uint16_t capacity_mah;     /* bateria virtual */
+    uint16_t capacity_mah;     
     uint8_t  start_pct;
-    uint16_t time_scale;       /* 1 s real = time_scale s simulados */
-    float    base_ma;          /* corrente sempre presente (PPK2) */
-    float    wifi_ma;          /* acréscimo com Wi-Fi ligado (PPK2) */
-    float    ble_ma;           /* acréscimo com BLE ligado (PPK2) */
+    uint16_t time_scale;       
+    float    base_ma;         
+    float    wifi_ma;          
+    float    ble_ma;           
 } power_config_t;
 
 void config_get_power(power_config_t *out);
@@ -58,18 +56,15 @@ esp_err_t config_get_wifi_ssid(char *dest, size_t max_len);
 esp_err_t config_get_wifi_pass(char *dest, size_t max_len);
 esp_err_t config_get_ntp_server(char *dest, size_t max_len);
 
-/** RF15: identidade e chave PSK do DTLS (só para o transporte CoAP; nunca expostas por outra via). */
 esp_err_t config_get_coap_psk(char *identity, size_t identity_len, char *key, size_t key_len);
 
 bool      config_has_valid_wifi(void);
-/** Rede completa: SSID + URI com esquema suportado (e PSK, se coaps://). */
 bool      config_has_valid_network(void);
 
 esp_err_t config_set_sampling_period(uint32_t period_sec);
 esp_err_t config_set_wifi(const char *ssid, const char *pass);
 esp_err_t config_save_to_sd(void);
 
-/** @brief verdadeiro se o esquema do URI for suportado (mqtt://, ws://, coap://, coaps://). */
 bool      config_uri_is_supported(const char *uri);
 
 /**
@@ -80,7 +75,7 @@ bool      config_uri_is_supported(const char *uri);
 esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri);
 
 /**
- * @brief RF7': entrega um JSON de configuração recebido pelo canal de telemetria.
+ * @brief Entrega um JSON de configuração recebido pelo canal de telemetria.
  *        Copia o texto e devolve logo; a validação, gravação e eco são feitos pela config_task.
  *        A mensagem é aplicada por inteiro ou rejeitada por inteiro.
  */
@@ -90,7 +85,7 @@ esp_err_t config_submit_json(const char *json, size_t len, config_source_t src);
 void      config_network_confirmed(void);
 
 /**
- * @brief RF7': eco do estado corrente da configuração, em JSON, sem segredos (RNF6').
+ * @brief Eco do estado corrente da configuração, em JSON, sem segredos.
  * @return texto alocado (libertar com cJSON_free) ou NULL
  */
 char     *config_build_echo(void);
