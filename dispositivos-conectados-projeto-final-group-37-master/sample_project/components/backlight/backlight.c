@@ -84,7 +84,6 @@ static void apply_duty(uint32_t duty) {
     ledc_update_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL);
 }
 
-/* RF6: brilho do TFT pelo potenciómetro, lido a cada period_ms. O ecrã está sempre aceso. */
 static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
@@ -93,7 +92,7 @@ static void backlight_task(void *arg) {
 
     for (;;) {
         backlight_config_t cfg;
-        config_get_backlight(&cfg);                 /* lido em cada ciclo: sem cópias locais */
+        config_get_backlight(&cfg);                
         vTaskDelay(pdMS_TO_TICKS(cfg.period_ms));
 
         int mv = 0;
@@ -104,7 +103,7 @@ static void backlight_task(void *arg) {
         bool first = (last_applied_mv < 0);
         uint32_t new_duty = duty_from_mv(filtered_mv, &cfg);
         last_applied_mv = filtered_mv;
-        if (first || new_duty != duty) {            /* só aplica e regista quando o brilho muda */
+        if (first || new_duty != duty) {           
             duty = new_duty;
             apply_duty(duty);
             ESP_LOGI(TAG, "Pot %d mV -> duty %lu/%u", filtered_mv, (unsigned long)duty,
@@ -114,7 +113,7 @@ static void backlight_task(void *arg) {
 }
 
 esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
-    (void)button_gpio;                              /* já não é usado: o ecrã não se apaga */
+    (void)button_gpio;                              
     adc_unit_t unit;
     esp_err_t err = adc_oneshot_io_to_channel(pot_gpio, &unit, &s_adc_channel);
     if (err != ESP_OK) return err;
@@ -151,8 +150,7 @@ esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
     err = ledc_channel_config(&channel_cfg);
     if (err != ESP_OK) return err;
 
-    /* RF11: o PWM para no light sleep; como o ecrã está sempre aceso, o lock fica sempre ativo.
-     * Sem CONFIG_PM_ENABLE não há lock (ESP_ERR_NOT_SUPPORTED) e tudo funciona como antes. */
+ 
     if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "backlight", &s_pm_lock) == ESP_OK) {
         esp_pm_lock_acquire(s_pm_lock);
     } else {
