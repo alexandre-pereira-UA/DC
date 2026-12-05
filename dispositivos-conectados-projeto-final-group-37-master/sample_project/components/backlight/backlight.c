@@ -151,8 +151,9 @@ static void backlight_task(void *arg) {
         uint32_t rising = status & changed;
         prev_status = status;
         if (passkey ||
-            (changed & (SYS_STATUS_PROVISIONING | SYS_STATUS_ANY_ERROR)) ||
-            (rising & SYS_STATUS_BLE_CONN)) {
+            (changed & (SYS_STATUS_PROVISIONING | SYS_STATUS_ANY_ERROR |
+                        SYS_STATUS_WIFI_UP)) ||                          
+            (rising & (SYS_STATUS_BLE_CONN | SYS_STATUS_SERVER_UP))) {   
             activity = true;
         }
 

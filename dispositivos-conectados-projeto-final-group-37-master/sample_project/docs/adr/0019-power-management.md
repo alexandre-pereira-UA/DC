@@ -25,14 +25,14 @@ Neste montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
    * O canal LEDC usa `LEDC_SLEEP_MODE_KEEP_ALIVE` com o relógio XTAL, e o ecrã continua aceso com o chip a dormir.
    * O PM lock `NO_LIGHT_SLEEP`, que antes impedia o sono com o ecrã aceso, foi removido.
 3. **Pinos fixos durante o sono:** `gpio_sleep_sel_dis()` no RST, CS e DC do TFT, no CS do SD, no CLK e MOSI do SPI, no LED WS2812 e no marcador do RF16. Sem isto, o isolamento dos GPIO no light sleep deixaria estas linhas a flutuar.
-4. **Brilho mínimo sem interação:** a luz desce para `min_duty_pct` (1 % no `config.json`) ao fim de 15 s sem interação. Só se aplica com `sampling_period` ≥ 45 s; com períodos curtos o ecrã acenderia a cada leitura.
-   * O brilho volta ao valor do potenciómetro com: o potenciómetro, o botão BOOT (que também acorda o chip do light sleep), uma passkey (o ecrã nunca escurece enquanto ela está visível), uma entrada ou saída de provisionamento, o aparecimento ou desaparecimento de um erro, ou uma ligação BLE.
+4. **Brilho mínimo sem interação:** a luz desce para `min_duty_pct` (1 % no `config.json`) ao fim de 5 s sem interação. Só se aplica com `sampling_period` ≥ 45 s; com períodos curtos o ecrã acenderia a cada leitura.
+   * O brilho volta ao valor do potenciómetro com: o potenciómetro, o botão BOOT (que também acorda o chip do light sleep), uma passkey (o ecrã nunca escurece enquanto ela está visível), uma entrada ou saída de provisionamento, o aparecimento ou desaparecimento de um erro, a ligação ou queda do Wi-Fi, a disponibilidade do servidor de telemetria e a ligação BLE.
    * Cada leitura nova mantém o brilho normal durante 5 s.
    * O potenciómetro é lido a cada 500 ms (`period_ms`).
 5. **Janelas de rádio:**
    * Wi-Fi: `WIFI_PS_MAX_MODEM` com `listen_interval = 20` beacons (~2 s);
    * Wi-Fi: `CONFIG_ESP_WIFI_SLP_DEFAULT_MIN_ACTIVE_TIME = 10` ms, `MAX_ACTIVE_TIME = 60` s e `WAIT_BROADCAST_DATA_TIME = 10` ms;
-   * BLE: advertising a 2000–2200 ms (o valor por omissão do NimBLE é ~40 ms).
+   * BLE: advertising a 3000–3200 ms (o valor por omissão do NimBLE é ~40 ms).
 6. **Deteção de falhas independente do período:** verificação a cada 10 s entre leituras, com um I2C probe ao DHT20 e um CMD13 ao cartão SD. Deteta falhas e recuperações em ≤ 10 s sem impacto mensurável na média.
 7. **Sem deep sleep** (ver Alternativas).
 
