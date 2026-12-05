@@ -461,6 +461,7 @@ static void coap_io_task(void *arg) {
 
         if (s_ctx && s_wifi_up) {
             bool busy = s_waiting > 0 || uxQueueMessagesWaiting(s_tx_queue) > 0;
+            system_status_get_pending() > 0;   
             coap_io_process(s_ctx, busy ? IO_WAIT_MS : IDLE_WAIT_MS);
         } else if (s_wifi_up) {
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(500));
