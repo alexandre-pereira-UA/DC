@@ -243,8 +243,8 @@ static void handle_sample(const sensor_sample_t *sample) {
     xSemaphoreGive(s_spi_mutex);
 
     if (err == ESP_OK) {
-        ESP_LOGD(TAG, "Stored seq %lu (%lu pending)", (unsigned long)sample->seq,
-                 (unsigned long)squeue_pending());
+        ESP_LOGI(TAG, "Stored seq %lu (%lu pending)", (unsigned long)sample->seq,
+            (unsigned long)squeue_pending());
         publish_pending();
         if (s_pending_listener) xTaskNotifyGive(s_pending_listener);   
     } else {

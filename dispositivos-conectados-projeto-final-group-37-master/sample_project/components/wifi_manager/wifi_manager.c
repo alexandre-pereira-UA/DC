@@ -13,7 +13,7 @@
 
 static const char *TAG = "WIFI_MGR";
 
-#define WIFI_RECONNECT_INTERVAL_MS  5000
+#define WIFI_RECONNECT_INTERVAL_MS  10000
 #define PROVISIONING_RETRY_MS       30000 
 #define WIFI_AUTH_FAIL_LIMIT        3      
 #define WIFI_LISTEN_INTERVAL        20     
@@ -115,7 +115,7 @@ static void apply_network_config(void) {
         }
         s_wifi_started = true;
         esp_wifi_set_ps(WIFI_PS_MAX_MODEM);            
-        esp_wifi_set_max_tx_power(52);                 
+        esp_wifi_set_max_tx_power(40);                 
     } else if (s_associated) {
         s_reconfigure_pending = true;                
         esp_wifi_disconnect();
