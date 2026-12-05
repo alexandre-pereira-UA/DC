@@ -204,7 +204,7 @@ static uint32_t now_ms(void) {
 static const char *label_for(const char *uri) {
     if (strncmp(uri, "coaps://", 8) == 0) return "CoAPS";
     if (strncmp(uri, "coap://", 7) == 0)  return "CoAP";
-    if (strncmp(uri, "ws://", 5) == 0)    return "MQTT/WS";
+    if (strncmp(uri, "ws://", 5) == 0)    return "WS";
     if (strncmp(uri, "mqtt://", 7) == 0)  return "MQTT";
     return "?";
 }
@@ -363,7 +363,7 @@ static void apply_transport_config(void) {
 
     const transport_t *next = transport_for(uri);
     if (s_transport != NULL) {
-        ESP_LOGI(TAG, "Telemetry URI changed: stopping %s", label_for(s_uri));
+        ESP_LOGI(TAG, "Telemetry URI changed: %s -> %s (%s)", label_for(s_uri), label_for(uri), uri);
         stats_report("final");
         s_transport->stop();
         s_transport = NULL;

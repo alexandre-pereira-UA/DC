@@ -1,5 +1,7 @@
 # Evidências — RF5', RF12, RF13, RF15 (e RF7' rollback)
 
+Pasta: `docs/evidences/RF5-RF12-RF13-RF15/`
+
 Telemetria com entrega confirmada sobre quatro transportes escolhidos pelo URI do `config.json`:
 `mqtt://`, `ws://` (MQTT sobre WebSocket), `coap://` e `coaps://` (DTLS-PSK). A lógica de entrega
 é comum (`telemetry.c`, janela de 4 registos, ack cumulativo, cursor no SD); cada transporte
@@ -12,36 +14,36 @@ servidor CoAP/CoAPS em Python (`tools/coap_server.py`, 5683 e 5684), *MQTTX* e W
 
 | Ficheiro | Requisito | O que mostra |
 |---|---|---|
-| `MQTT/RF5_broker_subscritor_mqttx.png` | RF5' | Broker: o MQTTX liga-se e subscreve `econode/1036/data` com QoS 1 |
-| `MQTT/RF5_broker_publish_puback.png` | RF5' | Broker: cada `PUBLISH` do nó (QoS 1) recebe `PUBACK` |
-| `MQTT/RF5_entrega_puback_log.png` | RF5', RF17, RF18 | Nó: envio do atraso (`pending` a descer até 0) e depois uma leitura por período, cada uma só "entregue" com o PUBACK |
-| `MQTT/RF5_mqttx_payload.png` | RF5' | Payload JSON v3: `format_version`, `node_id`, `seq`, `pending`, `uptime_ms`, `utc_ms`, `utc` (ISO 8601), `temp_c`, `hum_pct` |
-| `MQTT/RF5_mqtt_puback.pcapng` | RF5' | Captura Wireshark: PUBLISH QoS 1 e PUBACK |
-| `MQTT/RF5_desliga_religa.mp4` | RF5', RNF2 | Perda e retoma da ligação sem perder leituras |
-| `RF5_transmissao_dados.mp4` | RF5', RF3 | Envio em funcionamento normal (LED amarelo em cada transmissão) |
-| `RF5_ecra_sem_wifi.jpeg` | RF5', RNF4 | Ecrã com `WIFI:OFF`: o nó continua a ler e a guardar |
-| `RF5_ecra_wifi_srv.jpeg` | RF5', RNF4 | Ecrã com `WIFI:SRV`: ligado ao servidor de telemetria |
-| `CoAP/RF12_entrega_coap_backlog.png` | RF12, RF17 | Envio CON em janela de 4; `Delivered up to seq …` só com o ACK 2.04 |
-| `CoAP/RF12_con_sem_ack_reenvio.png` | RF12 | Servidor parado: `give up after 4 attempts` (ACK_TIMEOUT 2 s, MAX_RETRANSMIT 4) e reenvio a partir do cursor |
-| `CoAP/RF12_perda_servidor_reconexao.png` | RF12, RNF2 | Perda do servidor, sessão retomada 10 s depois e reenvio dos mesmos `seq` |
-| `CoAP/RF12_servidor_reenvios_eco.png` | RF12, RF7' | Servidor: registos repetidos assinalados (`resent after a lost ACK…`) e eco da configuração sem segredos (`wifi_pass_set`, `coap_psk_set`) |
-| `CoAP/RF12_servidor_seq_salto_pre_sntp.png` | RF12, RF4' | Servidor: salto de `seq` (blocos de 64 em NVS após reinício) e registos antes do SNTP com `utc=None` |
-| `CoAP/RF12_coap.pcapng` | RF12 | Captura Wireshark: CON/ACK em `/econode/1036/data` |
-| `CoAPs/RF15_sessao_coaps_dtls.png` | RF15 | Sessão `CoAPS (DTLS-PSK)` para a porta 5684 |
-| `CoAPs/RF15_coaps_dtls.pcapng` | RF15, RNF6' | Captura Wireshark: handshake DTLS e registos *Application Data* cifrados |
-| `CoAPs/RF7_rollback_uri_coap.png` | RF7', RF13 | URI `coaps://` sem servidor durante 60 s → `Config changed by rollback` → volta a `coap://` sem perder pendentes |
-| `CoAPs/RF7_rollback_eco_servidor.png` | RF7' | Eco recebido no servidor com `"last_change": {"source":"rollback","result":"rolled_back"}` |
-| `MQTT/RF13_coaps_para_mqtt_ble.png` | RF13, RF7' | URI alterado por BLE (CoAPS → MQTT): período de teste de 60 s, `New network config confirmed`, 593 pendentes enviados por MQTT |
-| `CoAP/RF13_mqtt_para_coap.png` | RF13 | MQTT → CoAP: o transporte MQTT para, o CoAP arranca e continua a partir do cursor |
-| `RF13_coap_para_ws.png` / `.mp4` | RF13, RF5' (WS) | CoAP → `ws://`: `Telemetry over MQTT/WS (492 records pending)` |
-| `RF13_mqtt_para_coaps.png` / `.mp4` | RF13, RF15 | MQTT → `coaps://`: sessão DTLS-PSK sem recompilar |
+| `MQTT/Subscrition_Broker_MQTTX.png` | RF5' | Broker: o MQTTX liga-se e subscreve `econode/1036/data` com QoS 1 |
+| `MQTT/Broker-Publish-Puback.png` | RF5' | Broker: cada `PUBLISH` do nó (QoS 1) recebe `PUBACK` |
+| `MQTT/MQTTSend.png` | RF5', RF17, RF18 | Nó: envio do atraso (`pending` a descer até 0) e depois uma leitura por período, cada uma só "entregue" com o PUBACK |
+| `MQTT/MQTTX.png` | RF5' | Payload JSON v3: `format_version`, `node_id`, `seq`, `pending`, `uptime_ms`, `utc_ms`, `utc` (ISO 8601), `temp_c`, `hum_pct` |
+| `MQTT/WiresharkMQTT.pcapng` | RF5' | Captura Wireshark: PUBLISH QoS 1 e PUBACK |
+| `MQTT/Desl_Rec.mp4` | RF5', RNF2 | Perda e retoma da ligação sem perder leituras |
+| `Trans_Dados.mp4` | RF5', RF3 | Envio em funcionamento normal (LED amarelo em cada transmissão) |
+| `WIFI_NO.jpeg` | RF5', RNF4 | Ecrã com `WIFI:OFF`: o nó continua a ler e a guardar |
+| `WIFI_SRV.jpeg` | RF5', RNF4 | Ecrã com `WIFI:SRV`: ligado ao servidor de telemetria |
+| `CoAP/Send-Pending-viaCoAP.png` | RF12, RF17 | Envio CON em janela de 4; `Delivered up to seq …` só com o ACK 2.04 |
+| `CoAP/Con-Sem-ACK-Resend.png` | RF12 | Servidor parado: `give up after 4 attempts` (ACK_TIMEOUT 2 s, MAX_RETRANSMIT 4) e reenvio a partir do cursor |
+| `CoAP/ServerDown-Reconect.png` | RF12, RNF2 | Perda do servidor, sessão retomada 10 s depois e reenvio dos mesmos `seq` |
+| `CoAP/Server-CoAP.png` | RF12, RF7' | Servidor: registos repetidos assinalados (`resent after a lost ACK…`) e eco da configuração sem segredos (`wifi_pass_set`, `coap_psk_set`) |
+| `CoAP/Server-Seq-Jump-PreSNTP.png` | RF12, RF4' | Servidor: salto de `seq` (blocos de 64 em NVS após reinício) e registos antes do SNTP com `utc=None` |
+| `CoAP/WiresharkCoap.pcapng` | RF12 | Captura Wireshark: CON/ACK em `/econode/1036/data` |
+| `CoAPs/CoAPsSession-DTLS-PSK.png` | RF15 | Sessão `CoAPS (DTLS-PSK)` para a porta 5684 |
+| `CoAPs/WireSharkCoaps.pcapng` | RF15, RNF6' | Captura Wireshark: handshake DTLS e registos *Application Data* cifrados |
+| `CoAPs/CoAPs-CoAP-URI.png` | RF7', RF13 | URI `coaps://` sem servidor durante 60 s → `Config changed by rollback` → volta a `coap://` sem perder pendentes |
+| `CoAPs/Server-CoAP-CoAPs.png` | RF7' | Eco recebido no servidor com `"last_change": {"source":"rollback","result":"rolled_back"}` |
+| `MQTT/CoAPs-MQTT-URI.png` | RF13, RF7' | URI alterado por BLE (CoAPS → MQTT): período de teste de 60 s, `New network config confirmed`, 593 pendentes enviados por MQTT |
+| `CoAP/MQTT-COAP-Pending.png` | RF13 | MQTT → CoAP: o transporte MQTT para, o CoAP arranca e continua a partir do cursor |
+| `COAP-WS.png` / `.mp4` | RF13, RF5' (WS) | CoAP → `ws://`: `Telemetry over MQTT/WS (492 records pending)` |
+| `MQTT-COAPs.png` / `.mp4` | RF13, RF15 | MQTT → `coaps://`: sessão DTLS-PSK sem recompilar |
 
 ## Teste 1 — RF5': entrega confirmada por MQTT (e WS)
 | Campo | Valor |
 |---|---|
 | Procedimento | 1. `telemetry_uri` = `mqtt://<IP do portátil>` (ou `ws://…:9001`), Mosquitto local com `local.conf`.<br>2. Subscrever `econode/1036/data` no MQTTX.<br>3. Observar o monitor, o broker e o MQTTX. |
 | Resultado | Cada leitura é publicada com QoS 1 e só é dada como entregue com o PUBACK; o cursor avança e `pending` desce até 0. O payload segue o formato v3 com `utc` em ISO 8601. |
-| WebSocket | `ws://` usa o mesmo cliente MQTT sobre um transporte WebSocket: a lógica de entrega (QoS 1 + PUBACK) é igual. Validado com a troca CoAP → WS (`RF13_coap_para_ws`) e nas medições do RNF8, feitas com `ws://test.mosquitto.org:8080`. |
+| WebSocket | `ws://` usa o mesmo cliente MQTT sobre um transporte WebSocket: a lógica de entrega (QoS 1 + PUBACK) é igual. Validado com a troca CoAP → WS (`COAP-WS.png`) e nas medições do RNF8, feitas com `ws://test.mosquitto.org:8080`. |
 
 ## Teste 2 — RF12: CoAP com CON/ACK
 | Campo | Valor |

@@ -11,7 +11,8 @@
 #include <stdio.h>
 
 static const char *TAG = "MQTT_TRANSPORT";
-static unsigned s_connect_failures = 0;    
+static unsigned s_connect_failures = 0;
+static bool s_is_ws = false;                     
 
 static esp_mqtt_client_handle_t s_client = NULL;
 static const transport_callbacks_t *s_cb = NULL;
@@ -30,7 +31,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         case MQTT_EVENT_CONNECTED:
             s_connect_failures = 0;
             if (s_cmd_topic[0] != '\0') {
-                /* clean session: subscreve-se de novo a cada ligação */
                 esp_mqtt_client_subscribe(s_client, s_cmd_topic, 1);
             }
             s_cb->on_connected();
@@ -42,7 +42,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             s_cb->on_lost(event->msg_id);
             break;
         case MQTT_EVENT_DATA:
-            /* Só mensagens completas no tópico de comando (a config cabe num só fragmento) */
             if (event->topic_len == (int)strlen(s_cmd_topic) &&
                 strncmp(event->topic, s_cmd_topic, event->topic_len) == 0) {
                 if (event->current_data_offset == 0 && event->data_len == event->total_data_len) {
@@ -56,7 +55,6 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             s_cb->on_disconnected();
             break;
         case MQTT_EVENT_ERROR: {
-            /* Uma linha nossa em vez das 4 das bibliotecas; repete só de 10 em 10 tentativas */
             s_connect_failures++;
             if (s_connect_failures != 1 && s_connect_failures % 10 != 0) break;
             esp_mqtt_error_codes_t *e = event->error_handle;
@@ -100,6 +98,7 @@ static esp_err_t mqtt_start(const char *uri, const char *cmd_path, const transpo
     esp_log_level_set("mqtt_client", ESP_LOG_NONE);
     s_connect_failures = 0;
     if (!mqtt_handles(uri) || cb == NULL) return ESP_ERR_INVALID_ARG;
+    s_is_ws = (strncmp(uri, "ws://", 5) == 0);
     s_cb = cb;
     snprintf(s_cmd_topic, sizeof(s_cmd_topic), "%s", cmd_path ? cmd_path : "");
 
@@ -121,6 +120,7 @@ static esp_err_t mqtt_start(const char *uri, const char *cmd_path, const transpo
 
     if (system_status_get() & SYS_STATUS_WIFI_UP) {
         on_got_ip(NULL, NULL, 0, NULL);
+        ESP_LOGI(TAG, "%s transport started (%s), config on '%s'", s_is_ws ? "WS" : "MQTT", uri, s_cmd_topic);
     }
     ESP_LOGI(TAG, "MQTT transport ready (%s), config on '%s'", uri, s_cmd_topic);
     return ESP_OK;
@@ -131,7 +131,8 @@ static void mqtt_stop(void) {
     esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_wifi_lost);
     if (s_client) {
         if (s_started) esp_mqtt_client_stop(s_client);
-        esp_mqtt_client_destroy(s_client);           /* termina a tarefa do cliente: sem mais eventos */
+        esp_mqtt_client_destroy(s_client);       
+        ESP_LOGI(TAG, "%s transport stopped", s_is_ws ? "WS" : "MQTT");    
     }
     s_client = NULL;
     s_started = false;

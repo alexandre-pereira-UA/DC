@@ -18,15 +18,15 @@ guardados em NVS (ADR 0015).
 ## Ficheiros
 | Ficheiro | O que mostra |
 |---|---|
-| `PedidoEmparelhamentoPasskey.png` | `BLE connected` e, ao tentar aceder ao serviço, `Pairing requested: passkey shown on TFT` |
-| `../RF5-RF12-RF13/PassKey.jpeg` (ou `RF9_passkey_tft.jpeg`, se for movido) | Ecrã com `BLE PAIRING - PASSKEY: 773457 / INTRODUZA NO TELEMOVEL` |
-| `LigacaoCifradaAutentBond.png` | `Link security: encrypted=1 authenticated=1 bonded=1 key_size=16`: ligação cifrada, autenticada (MITM) e com *bond*, chave de 128 bits |
-| `EscritaAutentAplicada.png` | Escrita na característica 1 numa ligação autenticada: `Period 15 s via BLE: ESP_OK` |
-| `ReconexaoBondSemPasskey.png` | Reconexão com o *bond* guardado: escrita aceite (`Period 10 s via BLE: ESP_OK`) sem novo pedido de passkey |
-| `EmparelhamentoFailed.png` | `encrypted=0 authenticated=0 bonded=0` e `Pairing/encryption failed: status=13` (`BLE_HS_ETIMEOUT`: passkey não introduzida a tempo) |
-| `Conectar.mp4` | Primeiro emparelhamento: passkey no TFT, introduzida no nRF Connect, acesso ao serviço |
-| `ReconectarBond.mp4` | Desligar e voltar a ligar: o telemóvel liga-se sem pedir a passkey |
-| `PassErrada.mp4` | Passkey errada: o emparelhamento é recusado e as características continuam inacessíveis |
+| `Pairing-Request.png` | `BLE connected` e, ao tentar aceder ao serviço, `Pairing requested: passkey shown on TFT` |
+| `PassKey.jpeg` | Ecrã com `BLE PAIRING - PASSKEY: 773457 / INTRODUZA NO TELEMOVEL` |
+| `Bond-Auth-Encrip-Connection.png` | `Link security: encrypted=1 authenticated=1 bonded=1 key_size=16`: ligação cifrada, autenticada (MITM) e com *bond*, chave de 128 bits |
+| `Authenticated-Wtrite-Aplicatted.png` | Escrita na característica 1 numa ligação autenticada: `Period 15 s via BLE: ESP_OK` |
+| `Bond-Reconection-noPasskey.png` | Reconexão com o *bond* guardado: escrita aceite (`Period 10 s via BLE: ESP_OK`) sem novo pedido de passkey |
+| `PairingFailed.png` | `encrypted=0 authenticated=0 bonded=0` e `Pairing/encryption failed: status=13` (`BLE_HS_ETIMEOUT`: passkey não introduzida a tempo) |
+| `Connected.mp4` | Primeiro emparelhamento: passkey no TFT, introduzida no nRF Connect, acesso ao serviço |
+| `Reconnect-Bond.mp4` | Desligar e voltar a ligar: o telemóvel liga-se sem pedir a passkey |
+| `WrongPasskey.mp4` | Passkey errada: o emparelhamento é recusado e as características continuam inacessíveis |
 
 ## Teste 1 — Emparelhamento com passkey no ecrã
 | Campo | Valor |

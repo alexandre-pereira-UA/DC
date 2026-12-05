@@ -26,12 +26,12 @@ static const char *TAG = "COAP_TRANSPORT";
 #define RETRY_AFTER_MS          10000
 #define SYNC_WAIT_MS            15000
 #define STALL_MS                120000
-#define HANDSHAKE_TIMEOUT_MS    30000   /* DTLS sem resposta: fecha e tenta de novo */
+#define HANDSHAKE_TIMEOUT_MS    30000  
 #define STOP_WAIT_MS            3000
 #define PATH_MAX_LEN            64
 #define HOST_MAX_LEN            64
 #define PSK_MAX_LEN             65
-#define IDLE_WAIT_MS            2000    /* RF11: nada por confirmar -> menos despertares */
+#define IDLE_WAIT_MS            2000   
 #define LIVE_QUEUE_LEN          2
 #define LIVE_MAX_LEN            384
 #define PSK_HINT                "econode"
@@ -48,31 +48,29 @@ static QueueHandle_t s_tx_queue = NULL;
 static TaskHandle_t s_io_task = NULL;
 static SemaphoreHandle_t s_stopped = NULL;
 static volatile bool s_stop_req = false;
-static QueueHandle_t s_live_queue = NULL;           /* RF14: leituras novas (char *) */
-
+static QueueHandle_t s_live_queue = NULL;          
 static char s_host[HOST_MAX_LEN];
 static uint16_t s_port = COAP_PORT_NUM;
-static bool s_secure = false;                       /* coaps:// (RF12/RF15) */
+static bool s_secure = false;                       
 static char s_psk_identity[PSK_MAX_LEN];
-static char s_psk_key[PSK_MAX_LEN];                 /* apagada no stop (RNF6') */
+static char s_psk_key[PSK_MAX_LEN];                 
 
 static volatile bool s_wifi_up = false;
 static volatile int s_next_id = 1;
 static volatile int64_t s_wifi_up_since_us = 0;
 
-/* Só usados pela coap_io_task */
 static coap_context_t *s_ctx = NULL;
 static coap_session_t *s_session = NULL;
 static bool s_reachable = false;
 static bool s_dtls_up = false;
-static bool s_drop_session = false;                 /* pedido dentro de um handler: fecha no ciclo */
+static bool s_drop_session = false;                 
 static int64_t s_session_opened_us = 0;
 static int64_t s_retry_at_us = 0;
 static bool s_lib_synced = false;
 static bool s_closing = false;
 static unsigned s_waiting = 0;
 static int64_t s_last_progress_us = 0;
-static coap_resource_t *s_res_data = NULL;          /* RF14: /econode/<id>/data, observável */
+static coap_resource_t *s_res_data = NULL;          
 static char s_live_json[LIVE_MAX_LEN] = "";
 static size_t s_live_len = 0;
 
@@ -142,10 +140,9 @@ static void on_nack(coap_session_t *session, const coap_pdu_t *sent,
     if (s_closing) return;
     ESP_LOGW(TAG, "id %d not confirmed (reason %d)", id, (int)reason);
     mark_unreachable();
-    s_drop_session = true;                           /* sessão nova na próxima tentativa */
+    s_drop_session = true;                           
 }
 
-/* Estado do DTLS (só coaps://) */
 static int on_event(coap_session_t *session, const coap_event_t event) {
     if (session != s_session) return 0;
     switch (event) {
@@ -180,7 +177,7 @@ static void open_session(void) {
         coap_dtls_cpsk_t psk;
         memset(&psk, 0, sizeof(psk));
         psk.version = COAP_DTLS_CPSK_SETUP_VERSION;
-        psk.client_sni = NULL;                       /* servidor por IP: sem SNI */
+        psk.client_sni = NULL;                      
         psk.psk_info.identity.s = (const uint8_t *)s_psk_identity;
         psk.psk_info.identity.length = strlen(s_psk_identity);
         psk.psk_info.key.s = (const uint8_t *)s_psk_key;
@@ -251,14 +248,11 @@ static bool send_now(const coap_tx_t *tx) {
     return coap_send(s_session, pdu) != COAP_INVALID_MID;
 }
 
-/* ------------------------- RF14: servidor CoAP no próprio nó ------------------------------ */
 
-/* GET /econode/<id>/data: última leitura. Com a opção Observe (RFC 7641), a libcoap regista o
- * cliente e volta a chamar este handler para cada notificação (coap_resource_notify_observers). */
 static void hnd_get_data(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                          const coap_string_t *query, coap_pdu_t *response) {
     if (s_live_len == 0) {
-        coap_pdu_set_code(response, COAP_RESPONSE_CODE(503));   /* ainda não há leituras */
+        coap_pdu_set_code(response, COAP_RESPONSE_CODE(503));   
         return;
     }
     coap_pdu_set_code(response, COAP_RESPONSE_CODE(205));
@@ -272,7 +266,6 @@ static void release_echo(coap_session_t *session, void *app_ptr) {
     cJSON_free(app_ptr);
 }
 
-/* GET /econode/<id>/config: eco do estado da configuração, sem segredos (RF7', RNF6') */
 static void hnd_get_config(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                            const coap_string_t *query, coap_pdu_t *response) {
     char *echo = config_build_echo();
@@ -286,8 +279,7 @@ static void hnd_get_config(coap_resource_t *resource, coap_session_t *session, c
                                  strlen(echo), (const uint8_t *)echo, release_echo, echo);
 }
 
-/* PUT /econode/<id>/config: configuração pelo canal de telemetria em CoAP (RF7').
- * 2.04 = aceite para validação; o resultado (applied/rejected) vem no eco. */
+
 static void hnd_put_config(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                            const coap_string_t *query, coap_pdu_t *response) {
     (void)resource; (void)session; (void)query;
@@ -312,7 +304,6 @@ static void add_resource(const char *path, int flags, coap_resource_t **out,
     if (out) *out = r;
 }
 
-/* Mesmo esquema do URI: com coaps:// o nó só aceita pedidos por DTLS-PSK, com a mesma chave */
 static void server_start(void) {
     if (s_secure) {
         coap_dtls_spsk_t spsk;
@@ -343,7 +334,7 @@ static void server_start(void) {
     }
 
     char base[64] = "";
-    config_get_telemetry_topic(base, sizeof(base));          /* "econode/1036/" */
+    config_get_telemetry_topic(base, sizeof(base));         
     size_t n = strlen(base);
     while (n > 0 && base[n - 1] == '/') base[--n] = '\0';
 
@@ -384,7 +375,7 @@ static void lib_stop(void) {
     close_session();
     s_closing = true;
     if (s_ctx) {
-        coap_free_context(s_ctx);                   /* também apaga os recursos e os observadores */
+        coap_free_context(s_ctx);                   
         s_ctx = NULL;
     }
     s_res_data = NULL;
@@ -406,7 +397,7 @@ static void coap_io_task(void *arg) {
                 continue;
             }
         } else if (!s_lib_synced && synced) {
-            ESP_LOGI(TAG, "Clock synchronised: restarting CoAP");    /* libcoap usa o relógio de parede */
+            ESP_LOGI(TAG, "Clock synchronised: restarting CoAP");    
             lib_stop();
             continue;
         } else if (s_waiting > 0 && now - s_last_progress_us > (int64_t)STALL_MS * 1000) {
@@ -419,8 +410,7 @@ static void coap_io_task(void *arg) {
             s_drop_session = false;
             close_session();
         }
-        /* Fim do handshake: a libcoap 4.3.5 não emite COAP_EVENT_DTLS_CONNECTED do lado do
-         * cliente (passa a sessão a ESTABLISHED sem evento), por isso lê-se o estado da sessão */
+  
         if (s_secure && s_session && !s_dtls_up &&
             coap_session_get_state(s_session) == COAP_SESSION_STATE_ESTABLISHED) {
             ESP_LOGI(TAG, "DTLS handshake done (PSK identity '%s')", s_psk_identity);
@@ -441,7 +431,6 @@ static void coap_io_task(void *arg) {
             }
         }
 
-        /* UDP: pronto assim que há sessão; DTLS: só depois do handshake */
         bool ready = s_session && (!s_secure || s_dtls_up);
         if (ready && !s_reachable && esp_timer_get_time() >= s_retry_at_us) {
             s_reachable = true;
@@ -459,7 +448,6 @@ static void coap_io_task(void *arg) {
             }
         }
 
-        /* RF14: leitura nova -> notifica os observadores (envio feito pelo coap_io_process) */
         char *live;
         while (xQueueReceive(s_live_queue, &live, 0) == pdTRUE) {
             size_t len = strlen(live);
@@ -472,7 +460,6 @@ static void coap_io_task(void *arg) {
         }
 
         if (s_ctx && s_wifi_up) {
-            /* RF11: sem nada por confirmar espera mais (a libcoap acorda sozinha para retransmitir) */
             bool busy = s_waiting > 0 || uxQueueMessagesWaiting(s_tx_queue) > 0;
             coap_io_process(s_ctx, busy ? IO_WAIT_MS : IDLE_WAIT_MS);
         } else if (s_wifi_up) {
@@ -482,7 +469,6 @@ static void coap_io_task(void *arg) {
         }
     }
 
-    /* RF13: paragem ordenada pedida pelo coap_stop() */
     if (s_ctx) lib_stop();
     else close_session();
     coap_tx_t tx;
@@ -508,7 +494,7 @@ static void on_wifi_lost(void *arg, esp_event_base_t base, int32_t event_id, voi
 }
 
 static esp_err_t coap_start(const char *uri, const char *cmd_path, const transport_callbacks_t *cb) {
-    (void)cmd_path;                                  /* config por CoAP: recurso no nó (com o RF14) */
+    (void)cmd_path;                                  
     if (!coap_handles(uri) || cb == NULL || !parse_uri(uri)) return ESP_ERR_INVALID_ARG;
     if (s_io_task != NULL) return ESP_ERR_INVALID_STATE;
     s_cb = cb;
@@ -538,7 +524,7 @@ static esp_err_t coap_start(const char *uri, const char *cmd_path, const transpo
     s_retry_at_us = 0;
 
     if (xTaskCreate(coap_io_task, "coap_io_task", 8192, NULL, 4, &s_io_task) != pdPASS) return ESP_FAIL;
-    ESP_LOGI(TAG, "CoAP transport ready (%s)", uri);
+    ESP_LOGI(TAG, "%s transport started (%s)", s_secure ? "CoAPS" : "CoAP", uri);
     return ESP_OK;
 }
 
@@ -551,7 +537,7 @@ static void coap_stop(void) {
         xTaskNotifyGive(s_io_task);
         if (xSemaphoreTake(s_stopped, pdMS_TO_TICKS(STOP_WAIT_MS)) != pdTRUE) {
             ESP_LOGE(TAG, "CoAP task did not stop in time");
-            return;                                  /* não liberta a fila que a tarefa ainda usa */
+            return;                                  
         }
     }
     if (s_tx_queue) {
@@ -564,7 +550,7 @@ static void coap_stop(void) {
     }
     memset(s_psk_key, 0, sizeof(s_psk_key));
     memset(s_psk_identity, 0, sizeof(s_psk_identity));
-    ESP_LOGI(TAG, "CoAP transport stopped");
+    ESP_LOGI(TAG, "%s transport stopped", s_secure ? "CoAPS" : "CoAP");
 }
 
 static int coap_send_record(const char *path, const char *payload, size_t len) {
@@ -582,11 +568,10 @@ static int coap_send_record(const char *path, const char *payload, size_t len) {
         free(tx.payload);
         return -1;
     }
-    if (s_io_task) xTaskNotifyGive(s_io_task);       /* envia já, sem esperar pelo ciclo */
+    if (s_io_task) xTaskNotifyGive(s_io_task);       
     return id;
 }
 
-/* RF14: chamado pela telemetria com a leitura mais recente; a libcoap só é usada pela coap_io_task */
 static void coap_live(const char *payload, size_t len) {
     if (s_live_queue == NULL || len >= LIVE_MAX_LEN) return;
     char *copy = malloc(len + 1);
@@ -595,7 +580,7 @@ static void coap_live(const char *payload, size_t len) {
     copy[len] = '\0';
     if (xQueueSend(s_live_queue, &copy, 0) != pdTRUE) {
         char *old;
-        if (xQueueReceive(s_live_queue, &old, 0) == pdTRUE) free(old);   /* fica a mais recente */
+        if (xQueueReceive(s_live_queue, &old, 0) == pdTRUE) free(old);   
         if (xQueueSend(s_live_queue, &copy, 0) != pdTRUE) free(copy);
     }
     if (s_io_task) xTaskNotifyGive(s_io_task);
