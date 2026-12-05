@@ -57,7 +57,7 @@ typedef struct {
     power_config_t power;
 } app_config_t;
 
-typedef enum { CMD_SUBMIT, CMD_CONFIRM, CMD_WAKE } cmd_type_t;
+typedef enum { CMD_SUBMIT, CMD_CONFIRM, CMD_WAKE, CMD_RELOAD } cmd_type_t;
 
 typedef struct {
     cmd_type_t      type;
@@ -69,6 +69,7 @@ static app_config_t s_cfg;
 static SemaphoreHandle_t s_cfg_mutex = NULL;     
 static SemaphoreHandle_t s_commit_mutex = NULL;  
 static SemaphoreHandle_t s_spi_mutex = NULL;
+static SemaphoreHandle_t s_reload_spi = NULL;   
 static QueueHandle_t s_cmd_queue = NULL;
 static TaskHandle_t s_task = NULL;
 
@@ -538,6 +539,15 @@ static void do_rollback(void) {
     memset(&cand, 0, sizeof(cand));
 }
 
+static void reload_from_sd(void) {
+    if (s_spi_mutex != NULL || s_reload_spi == NULL) return;     
+    ESP_LOGI(TAG, "microSD inserted after boot: reading %s", ECONODE_CONFIG_FILE_PATH);
+    esp_err_t err = config_init(s_reload_spi);
+    oplog_log(err == ESP_OK ? OPLOG_LEVEL_INFO : OPLOG_LEVEL_WARN, OPLOG_CONFIG_RELOADED,
+              err == ESP_OK ? "SD inserted: config.json loaded" : "SD inserted: config.json invalid, defaults in use");
+    post_event(CONFIG_EVENT_CHANGED);
+}
+
 static void config_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -578,7 +588,9 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     if (!s_cfg_mutex || !s_commit_mutex || !s_cmd_queue) return ESP_ERR_NO_MEM;
     if (!s_task && xTaskCreate(config_task, "config_task", 6144, NULL, 2, &s_task) != pdPASS) return ESP_FAIL;
 
+    xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     load_defaults(&s_cfg);
+    xSemaphoreGive(s_cfg_mutex);
 
     if (!s_spi_mutex) {
         ESP_LOGW(TAG, "No SD card: using default configuration");
@@ -851,5 +863,12 @@ esp_err_t config_submit_json(const char *json, size_t len, config_source_t src) 
 void config_network_confirmed(void) {
     if (s_cmd_queue == NULL) return;
     config_cmd_t cmd = { .type = CMD_CONFIRM };
+    xQueueSend(s_cmd_queue, &cmd, 0);
+}
+
+void config_sd_available(SemaphoreHandle_t spi_mutex) {
+    if (s_spi_mutex != NULL || !s_cmd_queue || !spi_mutex) return;
+    s_reload_spi = spi_mutex;
+    config_cmd_t cmd = { .type = CMD_RELOAD };
     xQueueSend(s_cmd_queue, &cmd, 0);
 }

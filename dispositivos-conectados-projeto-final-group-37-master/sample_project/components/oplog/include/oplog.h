@@ -50,6 +50,7 @@ typedef enum {
     OPLOG_CONFIG_TRIAL_STARTED  = 7007,
     OPLOG_CONFIG_CONFIRMED      = 7008,
     OPLOG_CONFIG_ROLLED_BACK    = 7009,
+    OPLOG_CONFIG_RELOADED       = 7010,
     OPLOG_TIME_SYNCED           = 8000,
     OPLOG_POWER_MODE            = 9000,
     OPLOG_POWER_LOW             = 9001,

@@ -11,6 +11,9 @@
 
 esp_err_t config_init(SemaphoreHandle_t spi_mutex);
 
+/** @brief Chamado pelo storage quando o microSD volta. Se o nó arrancou sem cartão, relê o config.json. */
+void config_sd_available(SemaphoreHandle_t spi_mutex);
+
 ESP_EVENT_DECLARE_BASE(CONFIG_EVENT);
 enum {
     CONFIG_EVENT_CHANGED,   
