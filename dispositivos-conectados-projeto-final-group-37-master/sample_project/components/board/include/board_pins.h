@@ -32,4 +32,4 @@
 #define PIN_BUTTON_BOOT     GPIO_NUM_9
 
 
-#define PIN_PPK_MARKER      GPIO_NUM_2    /* Marcador para a entrada digital D0 da PPK2 */
+#define PIN_PPK_MARKER      GPIO_NUM_4    /* Marcador para a entrada digital D0 da PPK2 */
