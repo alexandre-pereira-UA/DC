@@ -174,6 +174,18 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                 uint8_t value[3] = { BLE_CONFIG_FORMAT_VERSION, provisioning_state(), s_last_apply };
                 return os_mbuf_append(ctxt->om, value, sizeof(value)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
             }
+            case CHR_POWER: {
+            power_config_t p;
+            config_get_power(&p);
+            int b = (int)(p.base_ma * 10 + 0.5f), w = (int)(p.wifi_ma * 10 + 0.5f), l = (int)(p.ble_ma * 10 + 0.5f);
+            char text[POWER_JSON_MAX];
+            snprintf(text, sizeof(text),
+                    "{\"source\":\"%s\",\"capacity_mah\":%u,\"start_pct\":%u,\"time_scale\":%u,"
+                    "\"base_ma\":%d.%d,\"wifi_ma\":%d.%d,\"ble_ma\":%d.%d}",
+                    p.simulated ? "simulated" : "usb", p.capacity_mah, p.start_pct, p.time_scale,
+                    b / 10, b % 10, w / 10, w % 10, l / 10, l % 10);
+            return append_versioned_text(ctxt->om, text);
+            }
             default:
                 return BLE_ATT_ERR_READ_NOT_PERMITTED;   
         }
@@ -230,16 +242,23 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
         case CHR_POWER: {
-            power_config_t p;
-            config_get_power(&p);
-            int b = (int)(p.base_ma * 10 + 0.5f), w = (int)(p.wifi_ma * 10 + 0.5f), l = (int)(p.ble_ma * 10 + 0.5f);
-            char text[POWER_JSON_MAX];
-            snprintf(text, sizeof(text),
-                    "{\"source\":\"%s\",\"capacity_mah\":%u,\"start_pct\":%u,\"time_scale\":%u,"
-                    "\"base_ma\":%d.%d,\"wifi_ma\":%d.%d,\"ble_ma\":%d.%d}",
-                    p.simulated ? "simulated" : "usb", p.capacity_mah, p.start_pct, p.time_scale,
-                    b / 10, b % 10, w / 10, w % 10, l / 10, l % 10);
-            return append_versioned_text(ctxt->om, text);
+            uint8_t pbuf[POWER_JSON_MAX + 3];
+            rc = read_write_value(ctxt, pbuf, sizeof(pbuf), POWER_JSON_MAX, &val, &val_len, &is_text);
+            if (rc != 0) return rc;
+            char json[POWER_JSON_MAX + 32];
+            int n;
+            if (val_len == 3 && strncmp((const char *)val, "usb", 3) == 0) {
+                n = snprintf(json, sizeof(json), "{\"power\":{\"source\":\"usb\"}}");
+            } else if (val_len == 9 && strncmp((const char *)val, "simulated", 9) == 0) {
+                n = snprintf(json, sizeof(json), "{\"power\":{\"source\":\"simulated\"}}");
+            } else if (val_len > 0 && val[0] == '{') {
+                n = snprintf(json, sizeof(json), "{\"power\":%.*s}", (int)val_len, (const char *)val);
+            } else {
+                return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+            }
+            if (n <= 0 || n >= (int)sizeof(json)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+            ESP_LOGI(TAG, "Power config via BLE: %s", json);
+            return config_submit_json(json, (size_t)n, CONFIG_SRC_BLE) == ESP_OK ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
         default:
             return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
