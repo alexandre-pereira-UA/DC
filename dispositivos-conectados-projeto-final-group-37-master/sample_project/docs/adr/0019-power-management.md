@@ -90,3 +90,4 @@ A v2.0 consome **29,1 % da v1.0**, uma **redução de 71 %**. O limite de 25 % *
 * O campo `screen_timeout_s` do `config.json` continua a ser aceite, mas não tem efeito: os tempos do brilho mínimo são constantes do `backlight.c`.
 * O `CONFIG_PM_PROFILING` tem de estar desligado nas medições.
 * Para as opções novas do `sdkconfig.defaults` terem efeito, é preciso apagar o `sdkconfig` local.
+Pull-down externo de 100 kΩ no GPIO0 (ADC do potenciómetro): sem potenciómetro, o pino fica a 0 V em vez de flutuar, o que permite detetar a remoção (salto para < 30 mV) e manter o último brilho. O pull-down interno não fixou o pino a 0 V nesta montagem, por isso a resistência é externa."

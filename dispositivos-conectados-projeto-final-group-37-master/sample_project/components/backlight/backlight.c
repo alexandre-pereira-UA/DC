@@ -32,6 +32,7 @@ static const char *TAG = "BACKLIGHT";
 #define BACKLIGHT_SAMPLE_SHOW_S    5      
 #define BACKLIGHT_DIM_MIN_PERIOD_S 45      
 #define BUTTON_RELEASE_POLL_MS     30
+#define POT_ABSENT_MV              30     
 
 static adc_oneshot_unit_handle_t s_adc_unit = NULL;
 static adc_channel_t s_adc_channel;
@@ -125,6 +126,8 @@ static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
     int filtered_mv = -1;
+    int prev_raw_mv = -1;
+    bool pot_absent = false;
     uint32_t duty = BACKLIGHT_DUTY_TOP;              
     bool dimmed = false;
     TickType_t bright_until = xTaskGetTickCount() + pdMS_TO_TICKS(BACKLIGHT_IDLE_TIMEOUT_S * 1000u);
@@ -158,7 +161,20 @@ static void backlight_task(void *arg) {
         }
 
         int mv = 0;
-        if (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK) {
+        bool pot_ok = (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK);
+        if (pot_ok) {
+            if (!pot_absent && mv < POT_ABSENT_MV && prev_raw_mv > POT_DEADBAND_MV) {
+                pot_absent = true;                         
+                ESP_LOGW(TAG, "Potentiometer removed: keeping duty %lu/%u", (unsigned long)duty,
+                         (unsigned)BACKLIGHT_DUTY_MAX);
+            } else if (pot_absent && mv >= POT_ABSENT_MV) {
+                pot_absent = false;                        
+                filtered_mv = mv;
+                ESP_LOGI(TAG, "Potentiometer back");
+            }
+            prev_raw_mv = mv;
+        }
+        if (pot_ok && !pot_absent) {
             filtered_mv = (filtered_mv < 0) ? mv : (filtered_mv * 3 + mv) / 4;   
             if (last_applied_mv < 0 || abs(filtered_mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
                 bool first = (last_applied_mv < 0);
@@ -217,7 +233,9 @@ static esp_err_t button_init(int button_gpio) {
 esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
     adc_unit_t unit;
     esp_err_t err = adc_oneshot_io_to_channel(pot_gpio, &unit, &s_adc_channel);
-    if (err != ESP_OK) return err;
+    gpio_pulldown_en(pot_gpio);
+    gpio_sleep_sel_dis(pot_gpio);           
+    if (err != ESP_OK) return err;  
 
     adc_oneshot_unit_init_cfg_t unit_cfg = { .unit_id = unit, .ulp_mode = ADC_ULP_MODE_DISABLE };
     err = adc_oneshot_new_unit(&unit_cfg, &s_adc_unit);

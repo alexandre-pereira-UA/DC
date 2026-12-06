@@ -122,3 +122,4 @@ Estado: implementado, por validar na placa.
 * Mais RAM por observador e por sessão DTLS de servidor.
 * `CONFIG_COAP_SERVER_SUPPORT=y` no `sdkconfig.defaults`.
 * Cliente de teste: `tools/coap_client.py` (`observe`, `get`, `put`, com `coap://` ou `coaps://` e `--key`).
+o servidor só é dado como ligado depois de responder a um ping CoAP (CON vazio, RFC 7252 §4.3); em UDP não há ligação que o confirme

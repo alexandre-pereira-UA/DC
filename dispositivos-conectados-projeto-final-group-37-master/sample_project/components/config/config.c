@@ -563,6 +563,7 @@ static void config_task(void *arg) {
         if (xQueueReceive(s_cmd_queue, &cmd, wait) == pdTRUE) {
             if (cmd.type == CMD_SUBMIT)       handle_submit(cmd.json, cmd.src);
             else if (cmd.type == CMD_CONFIRM) do_confirm();
+            else if (cmd.type == CMD_RELOAD)  reload_from_sd();
         }
 
         xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);

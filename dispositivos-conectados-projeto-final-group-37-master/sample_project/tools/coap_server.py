@@ -75,16 +75,16 @@ def parse(datagram):
 
 
 def ack(mid, token, code):
-    """Empty-payload ACK with a piggybacked response code, same MID and token."""
     return bytes([0x40 | (ACK << 4) | len(token), code]) + mid.to_bytes(2, "big") + token
 
+def rst(mid):
+    return bytes([0x40 | (RST << 4), 0]) + mid.to_bytes(2, "big")
 
 class Handler:
-    """Same logic for coap:// and coaps://: dedupe of CONs, seq tracking, replies."""
 
     def __init__(self, tag):
         self.tag = tag
-        self.recent = OrderedDict()     # (address, mid) -> ACK already sent
+        self.recent = OrderedDict()     
         self.last_seq = None
         self.lock = threading.Lock()
 
@@ -99,6 +99,11 @@ class Handler:
                 return self.recent[(addr, mid)]
 
             now = time.strftime('%H:%M:%S')
+            if code == 0:                       
+                if mtype == CON:
+                    print(f"{now} {self.tag} ping from {addr[0]} -> RST")
+                    return rst(mid)
+                return None
             if code == POST and path == STATE_PATH:
                 print(f"{now} {self.tag} config echo: {payload.decode('utf-8', 'replace')}")
                 reply = ack(mid, token, CHANGED)
@@ -135,7 +140,7 @@ class Handler:
 def serve_coap(port):
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("0.0.0.0", port))
-    sock.settimeout(1.0)        # wake up every second so Ctrl+C works on Windows
+    sock.settimeout(1.0)        
     handler = Handler("[coap ]")
     print(f"coap://  on udp/{port}")
     while True:
@@ -143,7 +148,7 @@ def serve_coap(port):
             datagram, addr = sock.recvfrom(2048)
         except socket.timeout:
             continue
-        except ConnectionResetError:    # Windows: ICMP port unreachable from an earlier send
+        except ConnectionResetError:    
             continue
         reply = handler.process(datagram, addr)
         if reply:
@@ -171,12 +176,12 @@ def serve_coaps(port, identity, key):
     sock.bind(("0.0.0.0", port))
     sock.settimeout(1.0)
     handler = Handler("[coaps]")
-    sessions = {}                     # (ip, port) -> {"buf", "up", "seen"}
+    sessions = {}                    
     print(f"coaps:// on udp/{port} (DTLS-PSK, identity '{identity}')")
 
     def new_session(addr):
         buf = ctx.wrap_buffers()
-        buf.setcookieparam(f"{addr[0]}:{addr[1]}".encode())   # cookie: protects against spoofing
+        buf.setcookieparam(f"{addr[0]}:{addr[1]}".encode()) 
         return {"buf": buf, "up": False, "seen": time.time()}
 
     def flush(buf, addr):
@@ -196,9 +201,9 @@ def serve_coaps(port, identity, key):
         except socket.timeout:
             now = time.time()
             for a in [a for a, s in sessions.items() if now - s["seen"] > 600]:
-                del sessions[a]       # 10 min without data: the board has gone
+                del sessions[a]      
             continue
-        except ConnectionResetError:  # Windows: ICMP port unreachable from an earlier send
+        except ConnectionResetError: 
             continue
 
         s = sessions.get(addr)
@@ -212,15 +217,15 @@ def serve_coaps(port, identity, key):
                 try:
                     while buf._handshake_state is not tls.HandshakeStep.HANDSHAKE_OVER:
                         try:
-                            buf.do_handshake()        # one step of the handshake at a time
+                            buf.do_handshake()       
                         except tls.WantWriteError:
                             flush(buf, addr)
                     s["up"] = True
                     log(addr, "DTLS session established")
                 except tls.WantReadError:
-                    pass                              # waiting for the next datagram of the client
+                    pass                              
                 except tls.HelloVerifyRequest:
-                    flush(buf, addr)                  # 1st ClientHello: ask for the cookie
+                    flush(buf, addr)                  
                     sessions[addr] = new_session(addr)
                     continue
                 flush(buf, addr)
@@ -232,7 +237,7 @@ def serve_coaps(port, identity, key):
                 except tls.WantReadError:
                     break
                 if not data:
-                    break                             # nothing (more) in this datagram
+                    break                             
                 reply = handler.process(data, addr)
                 if reply:
                     buf.write(reply)
@@ -240,7 +245,7 @@ def serve_coaps(port, identity, key):
         except TLSError:
             log(addr, "session closed" if s["up"] else "handshake failed - wrong PSK or identity?")
             try:
-                flush(buf, addr)                      # send the alert, if any
+                flush(buf, addr)                     
             except Exception:
                 pass
             sessions.pop(addr, None)

@@ -62,6 +62,7 @@ static volatile int64_t s_wifi_up_since_us = 0;
 static coap_context_t *s_ctx = NULL;
 static coap_session_t *s_session = NULL;
 static bool s_reachable = false;
+static coap_mid_t s_probe_mid = COAP_INVALID_MID;   
 static bool s_dtls_up = false;
 static bool s_drop_session = false;                 
 static int64_t s_session_opened_us = 0;
@@ -129,9 +130,35 @@ static coap_response_t on_response(coap_session_t *session, const coap_pdu_t *se
     return COAP_RESPONSE_OK;
 }
 
-static void on_nack(coap_session_t *session, const coap_pdu_t *sent,
-                    const coap_nack_reason_t reason, const coap_mid_t mid) {
-    (void)mid;
+static void probe_answered(void) {
+    s_probe_mid = COAP_INVALID_MID;
+    if (!s_reachable) {
+        s_reachable = true;
+        s_cb->on_connected();
+    }
+}
+
+static void on_pong(coap_session_t *session, const coap_pdu_t *received, const coap_mid_t mid) {
+    (void)received;
+    if (session == s_session && s_probe_mid != COAP_INVALID_MID && mid == s_probe_mid) probe_answered();
+}
+
+static void on_nack(coap_session_t *session, const coap_pdu_t *sent,const coap_nack_reason_t reason, const coap_mid_t mid) {
+
+
+    if (session != s_session) return;
+    if (s_probe_mid != COAP_INVALID_MID && mid == s_probe_mid) {
+        s_probe_mid = COAP_INVALID_MID;
+        if (reason == COAP_NACK_RST) {              
+            probe_answered();
+            return;
+        }
+        if (s_closing) return;
+        ESP_LOGW(TAG, "No answer to CoAP ping from %s:%u (reason %d)", s_host, (unsigned)s_port, (int)reason);
+        mark_unreachable();
+        s_drop_session = true;
+        return;
+    }
     if (session != s_session) return;
     if (s_waiting > 0) s_waiting--;
     s_last_progress_us = esp_timer_get_time();
@@ -195,6 +222,7 @@ static void open_session(void) {
     coap_session_set_ack_timeout(s_session, (coap_fixed_point_t){ 2, 0 });
     coap_session_set_max_retransmit(s_session, 4);
     s_dtls_up = false;
+    s_probe_mid = COAP_INVALID_MID;
     s_session_opened_us = esp_timer_get_time();
     s_retry_at_us = 0;
     ESP_LOGI(TAG, "CoAP%s session to %s:%u", s_secure ? "S (DTLS-PSK)" : "", s_host, (unsigned)s_port);
@@ -208,6 +236,7 @@ static void close_session(void) {
         s_closing = false;
     }
     s_dtls_up = false;
+    s_probe_mid = COAP_INVALID_MID;
     if (s_reachable) {
         s_reachable = false;
         s_cb->on_disconnected();
@@ -364,6 +393,7 @@ static bool lib_start(bool synced) {
     }
     coap_register_response_handler(s_ctx, on_response);
     coap_register_nack_handler(s_ctx, on_nack);
+    coap_register_pong_handler(s_ctx, on_pong);
     coap_register_event_handler(s_ctx, on_event);
     server_start();
     s_lib_synced = synced;
@@ -432,9 +462,13 @@ static void coap_io_task(void *arg) {
         }
 
         bool ready = s_session && (!s_secure || s_dtls_up);
-        if (ready && !s_reachable && esp_timer_get_time() >= s_retry_at_us) {
-            s_reachable = true;
-            s_cb->on_connected();
+        if (ready && !s_reachable && s_probe_mid == COAP_INVALID_MID && esp_timer_get_time() >= s_retry_at_us) {
+            s_probe_mid = coap_session_send_ping(s_session);
+            if (s_probe_mid == COAP_INVALID_MID) {
+                s_retry_at_us = esp_timer_get_time() + (int64_t)RETRY_AFTER_MS * 1000;
+            } else {
+                ESP_LOGI(TAG, "CoAP ping to %s:%u, waiting for the server", s_host, (unsigned)s_port);
+            }
         }
 
         coap_tx_t tx;

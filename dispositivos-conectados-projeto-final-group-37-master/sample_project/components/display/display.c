@@ -39,6 +39,7 @@ static const char *TAG = "DISPLAY";
 #define ROW_H           8       
 
 #define SPI_WAIT_MS     1000
+#define LCD_REFRESH_MS  10000   
 
 static spi_device_handle_t s_spi_dev = NULL;
 static uint16_t s_framebuffer[LCD_WIDTH * LCD_HEIGHT];
@@ -191,6 +192,24 @@ static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t s
 
 static void clear_content(void) {
     fill_rect(0, CONTENT_Y0, LCD_WIDTH, LCD_HEIGHT - CONTENT_Y0, COLOR_BLACK);
+}
+
+
+static void lcd_refresh(void) {
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(SPI_WAIT_MS)) != pdTRUE) return;
+    lcd_cmd(0x11);                                  
+    if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+
+    if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(SPI_WAIT_MS)) != pdTRUE) return;
+    uint8_t colmod = 0x05;
+    uint8_t madctl = 0xA8;
+    lcd_cmd(0x3A); lcd_data(&colmod, 1);           
+    lcd_cmd(0x36); lcd_data(&madctl, 1);
+    lcd_cmd(0x21);
+    lcd_cmd(0x29);
+    if (s_spi_mutex) xSemaphoreGive(s_spi_mutex);
+
+    lcd_flush();                                    
 }
 
 
@@ -371,6 +390,8 @@ static void display_task(void *arg) {
     draw_table();
     values_show(NULL);
 
+    TickType_t next_refresh = xTaskGetTickCount() + pdMS_TO_TICKS(LCD_REFRESH_MS);
+
     for (;;) {
         uint32_t st = system_status_get() & mask;
         if (st != shown_status) {
@@ -396,7 +417,12 @@ static void display_task(void *arg) {
             show_pending();                             
             show_battery();
         }
-        QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, portMAX_DELAY);
+        int32_t left = (int32_t)(next_refresh - xTaskGetTickCount());
+        QueueSetMemberHandle_t ready = xQueueSelectFromSet(input_set, left > 0 ? (TickType_t)left : 0);
+        if ((int32_t)(xTaskGetTickCount() - next_refresh) >= 0) {
+            lcd_refresh();
+            next_refresh = xTaskGetTickCount() + pdMS_TO_TICKS(LCD_REFRESH_MS);
+        }
         if (ready == s_sample_queue) {
             sensor_sample_t sample;
             if (xQueueReceive(s_sample_queue, &sample, 0) == pdTRUE) {

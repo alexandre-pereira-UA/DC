@@ -6,6 +6,7 @@
 #include "driver/sdspi_host.h"
 #include "sdmmc_cmd.h"
 #include "esp_log.h"
+#include "config.h"
 #include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,6 +164,7 @@ static void try_remount(void) {
     log_queue_state();
     s_lost_samples = 0;
     s_lost_log_entries = 0;
+    config_sd_available(s_spi_mutex);
 }
 
 static void check_card(void) {
