@@ -34,5 +34,5 @@ A leitura continua periódica porque o ADC em modo oneshot não gera interrupç�
 * **Brilho mínimo sem interação e botão BOOT:** ver ADR 0019, ponto 4. O `screen_timeout_s` continua a ser aceite no `config.json`, mas não tem efeito.
 * **Remoção do potenciómetro:**
   * *pull-down* externo de 100 kΩ entre o GPIO0 e o GND. O *pull-down* interno (`gpio_pulldown_en()` + `gpio_sleep_sel_dis()`) não fixou o pino a 0 V nesta montagem: sem potenciómetro, o pino flutuava e as leituras pareciam rotações;
-  * um salto de mais de 100 mV para menos de 30 mV numa só leitura é tratado como remoção: mantém-se o último brilho, também ao sair do brilho mínimo. Volta a seguir o potenciómetro quando a leitura sobe outra vez;
+  * um salto de mais de 100 mV para menos de 30 mV numa só leitura é tratado como remoção: mantém-se o último brilho, também ao sair do brilho mínimo. Volta a seguir o potenciómetro quando a leitura passa os 100 mV (a zona morta), para o ruído do contacto a entrar não ser tomado como regresso;
   * limitação: uma rotação até ao mínimo em menos de 500 ms não se distingue de uma remoção. Basta mexer no potenciómetro para voltar ao normal.

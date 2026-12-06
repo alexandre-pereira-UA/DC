@@ -24,5 +24,5 @@ vai em cada mensagem de telemetria (campo `pending`).
 * **Saltos de `seq` noutras evidências** (`jump from …`) correspondem a reinícios da placa (RESET, flash
   ou abertura do monitor, que reinicia o chip): o `seq` é guardado em NVS por blocos de 64 e, depois de
   um reinício, retoma no bloco seguinte para nunca repetir um número. Não são leituras perdidas.
-* **`lost` no resumo RF16** conta envios que ficaram sem confirmação e foram reenviados, não leituras
+* **`unacked` no resumo RF16** conta envios que ficaram sem confirmação e foram reenviados, não leituras
   perdidas; a garantia é *at-least-once* e o servidor assinala os duplicados pelo `seq`.

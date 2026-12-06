@@ -4,6 +4,7 @@
 #include "host/ble_hs.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "power_source.h"
 #include <string.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -17,7 +18,8 @@ static const char *TAG = "BLE_CFG";
 #define PASS_MAX_LEN        64
 #define URI_MAX_LEN         127
 #define CMD_QUEUE_LEN       4
-#define CMD_APPLY_NETWORK   0x01      
+#define CMD_APPLY_NETWORK   0x01   
+#define POWER_JSON_MAX      200   
 
 
 enum {
@@ -27,7 +29,8 @@ enum {
     CHR_URI     = 4,   
     CHR_COMMAND = 5,   
     CHR_STATUS  = 6,   
-    CHR_COUNT   = 6
+    CHR_POWER   = 7,
+    CHR_COUNT   = 7,
 };
 
 enum {
@@ -226,6 +229,18 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
             ble_config_cmd_t cmd = { .type = CMD_APPLY };
             return xQueueSend(s_cmd_queue, &cmd, 0) == pdTRUE ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
         }
+        case CHR_POWER: {
+            power_config_t p;
+            config_get_power(&p);
+            int b = (int)(p.base_ma * 10 + 0.5f), w = (int)(p.wifi_ma * 10 + 0.5f), l = (int)(p.ble_ma * 10 + 0.5f);
+            char text[POWER_JSON_MAX];
+            snprintf(text, sizeof(text),
+                    "{\"source\":\"%s\",\"capacity_mah\":%u,\"start_pct\":%u,\"time_scale\":%u,"
+                    "\"base_ma\":%d.%d,\"wifi_ma\":%d.%d,\"ble_ma\":%d.%d}",
+                    p.simulated ? "simulated" : "usb", p.capacity_mah, p.start_pct, p.time_scale,
+                    b / 10, b % 10, w / 10, w % 10, l / 10, l % 10);
+            return append_versioned_text(ctxt->om, text);
+        }
         default:
             return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
     }
@@ -270,6 +285,8 @@ static const struct ble_gatt_svc_def s_config_svcs[] = {
             { .uuid = &s_chr_uuid[CHR_STATUS].u,  .access_cb = config_access_cb, .arg = (void *)(intptr_t)CHR_STATUS,  .flags = CFG_RN,
               .val_handle = &s_status_handle,
               .descriptors = USER_DESCRIPTION("Provisioning status") },
+            { .uuid = &s_chr_uuid[CHR_POWER].u,   .access_cb = config_access_cb, .arg = (void *)(intptr_t)CHR_POWER,   .flags = CFG_RW,
+              .descriptors = USER_DESCRIPTION("Power: 1:usb | 1:simulated") },
             { 0 }
         },
     },

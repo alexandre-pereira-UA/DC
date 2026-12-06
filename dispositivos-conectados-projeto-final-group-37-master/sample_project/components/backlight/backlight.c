@@ -167,7 +167,7 @@ static void backlight_task(void *arg) {
                 pot_absent = true;                         
                 ESP_LOGW(TAG, "Potentiometer removed: keeping duty %lu/%u", (unsigned long)duty,
                          (unsigned)BACKLIGHT_DUTY_MAX);
-            } else if (pot_absent && mv >= POT_ABSENT_MV) {
+                } else if (pot_absent && mv > POT_DEADBAND_MV) {
                 pot_absent = false;                        
                 filtered_mv = mv;
                 ESP_LOGI(TAG, "Potentiometer back");

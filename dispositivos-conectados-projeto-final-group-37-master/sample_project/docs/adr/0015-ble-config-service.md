@@ -19,6 +19,7 @@ O RF9 exige um serviço proprietário que permita consultar e alterar, no mínim
 | `E0C0DE04` | URI (`mqtt://` ou `ws://`, ≤ 127) | leitura / escrita |
 | `E0C0DE05` | comando (`0x01` = aplicar a rede em espera) | só escrita |
 | `E0C0DE06` | estado do provisionamento + resultado da última aplicação | leitura + notificação |
+| `E0C0DE07` |  bloco power (escrita: "usb", "simulated" | leitura / escrita |
 
 3. **Segurança (guião 6, Questão 10):** características de configuração com `*_ENC` e `WRITE_AUTHEN`; Security Manager com Passkey Entry (`BLE_HS_IO_DISPLAY_ONLY`), MITM, *bonding* e LE Secure Connections. Nesta versão a passkey é mostrada na consola. O ESS continua acessível sem emparelhamento.
 4. **Os callbacks GATT não acedem ao cartão:** validam o valor (dimensão com `OS_MBUF_PKTLEN`, versão, intervalo) e colocam um comando numa fila. A `ble_task` executa o comando (`config_set_*`, com escrita no SD), para que uma escrita lenta não bloqueie a tarefa do NimBLE.

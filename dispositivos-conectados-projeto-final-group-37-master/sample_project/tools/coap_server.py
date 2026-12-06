@@ -21,6 +21,8 @@ Board config.json:
 Windows firewall (PowerShell as administrator):
     New-NetFirewallRule -DisplayName "EcoNode CoAP 5683"  -Direction Inbound -Protocol UDP -LocalPort 5683 -Action Allow -Profile Private
     New-NetFirewallRule -DisplayName "EcoNode CoAPS 5684" -Direction Inbound -Protocol UDP -LocalPort 5684 -Action Allow -Profile Private
+Remove them after testing:
+    Remove-NetFirewallRule -DisplayName "EcoNode CoAP 5683","EcoNode CoAPS 5684"
 """
 import argparse
 import json

@@ -25,5 +25,5 @@ Tanto a tabela de partições por omissão (1 MB) como o *preset* "Single factor
 * **Manutenção:** É obrigatório repetir o `idf.py size` sempre que forem ativadas novas pilhas ou bibliotecas pesadas (ex.: `mqtts://`/`wss://`) e validar periodicamente num *clone* limpo se o `sdkconfig.defaults` gera um build funcional sem intervenção manual.
 
 ## Atualização 2026-12-06: tamanho na v2.0
-* Com a libcoap (cliente e servidor), o DTLS-PSK do MbedTLS, a persistência de *bonds* do NimBLE e a gestão de energia, `idf.py size` dá **<preencher> KB** de aplicação, com **<preencher> %** de folga na partição `factory` de 3 MB e **<preencher> %** de DIRAM.
+* Com a libcoap (cliente e servidor), o DTLS-PSK do MbedTLS, a persistência de *bonds* do NimBLE e a gestão de energia, `idf.py size` dá **1.842.783 B (~1,76 MiB)** de imagem: folga de **~1.272 KB (41,4 %)** na partição `factory` de 3 MB. A DIRAM está a **53,66 %** (242.593 de 452.112 B, ~205 KB livres).
 * O `sdkconfig.defaults` ganhou: `CONFIG_COAP_CLIENT_SUPPORT`, `CONFIG_COAP_SERVER_SUPPORT`, `CONFIG_BT_NIMBLE_NVS_PERSIST`, Secure Connections só (`SM_SC_ONLY`), e as opções de energia do ADR 0019. Para terem efeito, é preciso apagar o `sdkconfig` local.

@@ -132,8 +132,13 @@ Em UDP, criar a sessão não prova que o servidor existe. O nó chamava `on_conn
 * Com a sessão pronta (e, em `coaps://`, com o handshake terminado), o nó envia um **ping CoAP** (CON vazio, RFC 7252 §4.3, `coap_session_send_ping()`). Só a resposta (RST, recebida como `COAP_NACK_RST`, ou um ACK vazio, recebido pelo *pong handler*) chama `on_connected()`.
 * Sem resposta depois das retransmissões, o servidor é dado como em baixo e a sessão é tentada de novo 10 s depois. Não é enviada nenhuma leitura enquanto o servidor não responde.
 * O servidor de teste responde ao ping com RST. Antes respondia com um ACK com 4.04, que a libcoap não aceita como resposta a uma mensagem vazia.
+* O servidor de teste funciona se o hotspot estiver como rede privada 
 
 ### Consequências
 * Sem servidor, o ecrã mostra `WF`, o LED fica verde e o `audit.log` não regista ligações falsas.
 * A deteção de um servidor ausente continua a demorar o tempo das retransmissões (~45–93 s).
 * Em `coaps://` o ping é redundante, porque o handshake já prova que o servidor existe, mas não tem custo relevante.
+
+### Escoamento do atraso
+* A `coap_io_task` espera até 2 s em `coap_io_process()` quando não há nada em voo (`IDLE_WAIT_MS`, RF11). Com um atraso grande, isso fazia cada janela de 4 registos esperar até 2 s pela seguinte (~2 leituras/s).
+* Passa a usar a espera curta (200 ms, `IO_WAIT_MS`) também quando há pendentes no cartão **e** o servidor responde (`s_reachable`). Com o servidor em baixo, ou sem pendentes, mantém os 2 s, para não acordar o CPU sem necessidade (RNF8).

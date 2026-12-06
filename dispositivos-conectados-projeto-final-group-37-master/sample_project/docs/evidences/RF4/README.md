@@ -30,7 +30,7 @@ Os segmentos só são apagados quando falta espaço e todos os seus registos já
 | `Queue-Segments-Cursor.png` | `queue/` com os segmentos `q000001`–`q000006` e o `cursor.dat`; segmentos completos com 69 KB (1000 × 70 B); os segmentos criados antes do SNTP aparecem com data de 1980 (sem relógio, o FAT usa a data mínima) |
 | `Queue.png` | Conteúdo de um segmento: cabeçalho, largura fixa com zeros à esquerda, `seq` consecutivos, primeira leitura antes do SNTP (`utc` a zeros, `flags` 001) e as seguintes com hora UTC (`flags` 003), uma por período de amostragem |
 | `AuditLog-Seq-SNTP-Provisioning.png` | `Boot: seq resumes at 16000` → `16064` (salto de bloco após reinício); `utc_ms` = 0 até ao `SNTP sync` (8000); arranque com gestão de energia (9003) e fonte USB (9000); recusa das credenciais → provisionamento → concluído (5003, 5004, 5005, ver RF10) |
-| `AuditLog-SDSensor-Reboot.png` | `SD back, lost: 0 samples` (3003) depois de retirar e recolocar o cartão; `Queue open: N pending` (3004) a crescer entre arranques sem rede (pendentes sobrevivem ao reinício); `DHT20 read failed` → `DHT20 sensor recovered (health check)` (2001 → 2000, ver RF2); `seq` a avançar 64 por arranque (15808 → 15872 → 15936) |
+| `AuditLog-SDSensor-Reboot.png` | `SD back, dropped: 0 samples` (3003) depois de retirar e recolocar o cartão; `Queue open: N pending` (3004) a crescer entre arranques sem rede (pendentes sobrevivem ao reinício); `DHT20 read failed` → `DHT20 sensor recovered (health check)` (2001 → 2000, ver RF2); `seq` a avançar 64 por arranque (15808 → 15872 → 15936) |
 
 ## Teste 1 — Formato e organização da fila
 | Campo | Valor |

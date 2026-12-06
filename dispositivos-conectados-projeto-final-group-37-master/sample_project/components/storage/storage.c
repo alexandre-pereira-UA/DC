@@ -158,7 +158,7 @@ static void try_remount(void) {
     system_status_clear(SYS_STATUS_SD_ERROR);
     refresh_free_space();
     char msg[64];
-    snprintf(msg, sizeof(msg), "SD back, lost: %lu samples, %lu log entries",
+    snprintf(msg, sizeof(msg), "SD back, dropped: %lu samples, %lu log entries",
              (unsigned long)s_lost_samples, (unsigned long)s_lost_log_entries);
     oplog_log(OPLOG_LEVEL_INFO, OPLOG_SD_BACK, msg);
     log_queue_state();
@@ -238,7 +238,7 @@ static void handle_sample(const sensor_sample_t *sample) {
 
     if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
         s_lost_samples++;
-        ESP_LOGW(TAG, "SPI mutex timeout, seq %lu lost", (unsigned long)sample->seq);
+        ESP_LOGW(TAG, "SPI mutex timeout, seq %lu dropped", (unsigned long)sample->seq);
         return;
     }
     esp_err_t err = squeue_append(sample);

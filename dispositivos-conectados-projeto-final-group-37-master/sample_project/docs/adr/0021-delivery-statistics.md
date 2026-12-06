@@ -9,7 +9,7 @@ O RF16 pede a comparação dos transportes (MQTT, MQTT sobre WebSocket, CoAP e C
 
 ## Decisão
 1. **Estatísticas no `telemetry.c`**, comuns aos quatro transportes, porque são medidas na lógica de entrega e não no transporte:
-   * `sent` (envios, incluindo reenvios), `resent` (leituras enviadas mais do que uma vez, pelo `seq`), `delivered` (confirmadas por PUBACK ou ACK) e `lost` (envios sem confirmação, contados nos callbacks do transporte);
+   * `sent` (envios, incluindo reenvios), `resent` (leituras enviadas mais do que uma vez, pelo `seq`), `delivered` (confirmadas por PUBACK ou ACK) e `unacked` (envios sem confirmação, contados nos callbacks do transporte);
    * bytes de payload (JSON) e bytes de protocolo por leitura, pedido mais confirmação, sem os cabeçalhos IP/TCP/UDP;
    * tempo de restabelecimento: da perda detetada até à primeira entrega confirmada depois dela (último, médio e máximo).
 2. **Bytes de protocolo:** calculados a partir do tamanho da mensagem de cada protocolo (cabeçalho fixo, tópico ou opções, payload, confirmação). Para CoAPS soma-se o overhead do registo DTLS (29 B: cabeçalho 13 + nonce explícito 8 + tag 8 com AES-128-CCM-8), a confirmar no Wireshark. Valores esperados para um payload de 200 B: MQTT 228 B, WS 238 B, CoAP 237 B, CoAPS cerca de 295 B.

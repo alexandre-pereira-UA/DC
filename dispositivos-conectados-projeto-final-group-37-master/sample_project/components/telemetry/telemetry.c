@@ -178,7 +178,7 @@ static void marker(bool on) {
 static void stats_report(const char *why) {
     const link_stats_t *st = &s_stats;
     uint32_t n = st->sent ? st->sent : 1;
-    ESP_LOGI(TAG, "RF16 [%s] %s: delivered=%lu sent=%lu resent=%lu lost=%lu | per reading: payload %lu B, "
+    ESP_LOGI(TAG, "[%s] %s: delivered=%lu sent=%lu resent=%lu unacked=%lu | per reading: payload %lu B, "
              "protocol %lu B (send+ack, no IP) | restore: n=%lu last=%lu ms avg=%lu ms max=%lu ms",
              s_uri[0] ? s_uri : "-", why,
              (unsigned long)st->delivered, (unsigned long)st->sent, (unsigned long)st->resent,

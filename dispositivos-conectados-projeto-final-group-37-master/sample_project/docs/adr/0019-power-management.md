@@ -42,7 +42,7 @@ Nesta montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
 |---|---|---|
 | `esp_pm_configure()` | `power_mgmt.c` | DFS 40–160 MHz e light sleep automático |
 | `ledc_channel_config_t.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE` | `backlight.c` | PWM do ecrã ativo durante o light sleep |
-| `gpio_sleep_sel_dis()` | `app_main.c` `backlight.c`  | Pinos do TFT, SD, SPI, LED, marcador fixos no sono e o potenciómetro |
+| `gpio_sleep_sel_dis()` | `app_main.c`, `backlight.c` | Pinos do TFT, SD, SPI, LED, marcador e potenciómetro fixos no sono |
 | `gpio_wakeup_enable()`, `esp_sleep_enable_gpio_wakeup()` | `backlight.c` | O BOOT acorda o chip e repõe o brilho |
 | `esp_wifi_set_ps(WIFI_PS_MAX_MODEM)`, `wifi_config_t.sta.listen_interval` | `wifi_manager.c` | Modem sleep do Wi-Fi, com acordar a cada ~2 s |
 | `CONFIG_ESP_WIFI_SLP_DEFAULT_*` | `sdkconfig.defaults` | Menos tempo acordado e menos pacotes de manutenção |
