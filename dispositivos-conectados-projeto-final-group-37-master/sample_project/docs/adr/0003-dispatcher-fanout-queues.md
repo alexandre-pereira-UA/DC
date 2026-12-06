@@ -32,3 +32,6 @@ Uma fila só pode entrar numa QueueSet vazia: as entradas de log geradas durante
 * Novo consumidor do dispatcher, `live`, com fila de 2 posições, passado à telemetria em `telemetry_start(live_queue)`. Serve só para os observadores CoAP: a telemetria fica com a leitura mais recente e descarta as outras.
 * É subscrito **antes** do `storage`: o dispatcher entrega pela ordem de subscrição, por isso a leitura já está na fila `live` quando o `storage` acorda a telemetria depois de gravar no cartão.
 * Fica com 4 dos 6 consumidores possíveis (`SAMPLE_HUB_MAX_SUBSCRIBERS`).
+
+## Atualização 2026-12-06: deteção da remoção do cartão sem escritas
+* A remoção do cartão deixou de depender da primeira escrita que falha: a `storage_task` envia um CMD13 (`sdmmc_get_status`) a cada 10 s (`SD_HEALTH_CHECK_MS`). A deteção passa a ser em ≤ 10 s, qualquer que seja o período de amostragem (ver ADR 0019, ponto 6).

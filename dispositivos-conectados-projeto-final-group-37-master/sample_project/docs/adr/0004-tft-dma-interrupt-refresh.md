@@ -31,3 +31,17 @@ O guião do TFT pede que se redesenhem apenas as zonas que mudam. Com o *framebu
 * O ecrã inteiro só é enviado no arranque.
 
 **Consequências:** cada atualização de um valor passa de 25,6 KB (~26 ms) para ~5 KB (~5 ms) no barramento SPI. O mutex do SPI fica preso menos tempo, o que reduz a espera do cartão microSD (ADR 0002), e há menos consumo (RF11/RNF8). O desenho do ecrã não muda. Mantém-se o cuidado de não alterar o *framebuffer* durante uma transação.
+
+## Atualização 2026-12-06: reenvio periódico da configuração e do ecrã
+
+### Contexto
+O ST7735 perde a configuração quando fica sem alimentação: ao ser retirado e recolocado, ou numa quebra de tensão durante uma transmissão Wi-Fi. Volta em *sleep* e com os registos por omissão, e a luz de fundo (PWM) continua acesa, por isso o ecrã fica iluminado mas sem imagem. A ligação SPI ao TFT é só de escrita: o nó não consegue saber se o ecrã está presente.
+
+### Decisão
+* `lcd_refresh()` a cada 10 s (`LCD_REFRESH_MS`): `SLPOUT` (a espera de 120 ms é feita sem o mutex do SPI), `COLMOD`, `MADCTL`, `INVON`, `DISPON` e o *framebuffer* completo, que tem sempre o ecrã atual.
+* Sem reset por hardware nem `SWRESET`, que apagariam o ecrã e o fariam piscar a cada 10 s.
+
+### Consequências
+* O ecrã inteiro deixa de ser enviado só no arranque: 25,6 KB (~26 ms de SPI) a cada 10 s, além das faixas que mudam.
+* Um TFT recolocado volta em ≤ 10 s. Num ecrã a funcionar o reenvio não se nota, porque os registos e os píxeis são iguais.
+* As medições do RNF8 (ADR 0019) são anteriores a esta alteração.

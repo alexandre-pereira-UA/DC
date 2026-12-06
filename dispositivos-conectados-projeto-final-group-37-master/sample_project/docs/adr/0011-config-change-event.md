@@ -55,3 +55,8 @@ Requisitos acrescentados a este ADR: RF7', RF13, RNF6'.
 ## Atualização 2026-12-01
 * A configuração pelo canal de telemetria passa a existir também em CoAP: `PUT /econode/1036/config` entra no mesmo `config_submit_json()` (ver ADR 0018). O RF7' deixa de depender do transporte ativo.
 * O `wifi_manager` reage a `CONFIG_CHANGED` (versão do RF10): uma mudança de SSID ou password em execução, e a reversão do ensaio de 60 s, mudam de facto a rede a que o nó está ligado.
+
+## Atualização 2026-12-06: cartão inserido depois do arranque
+* Sem cartão no arranque não há `config.json`, e o nó entra em provisionamento. As alterações em execução são recusadas (`ESP_ERR_INVALID_STATE`), porque não há onde as gravar.
+* Quando o `storage` volta a montar o cartão, chama `config_sd_available()`. Se o nó arrancou sem cartão, a `config_task` (`CMD_RELOAD`) lê o `config.json` e publica `CONFIG_EVENT_CHANGED`: o Wi-Fi liga-se sem reiniciar e o provisionamento termina ao obter IP. Novo código no `audit.log`: 7010.
+* O UUID do BLE continua a ser o do arranque (valor por omissão) até ao próximo reinício.

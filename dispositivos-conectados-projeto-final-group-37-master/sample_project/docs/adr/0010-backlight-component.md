@@ -26,3 +26,13 @@ A leitura continua periódica porque o ADC em modo oneshot não gera interrupç�
 * O `display` deixa de depender de `esp_adc` e `esp_driver_ledc`.
 * O `backlight` é inicializado em `app_main` depois de `config_init()` e antes do ecrã de arranque.
 * Com `LEDC_AUTO_CLK`, o PWM para durante o light sleep. A fonte de relógio (`LEDC_USE_RC_FAST_CLK`) será revista na estratégia de consumo (RF11 / RNF8).
+
+
+## Atualização 2026-12-06: estado atual do `backlight`
+* **PWM:** LEDC a 5 kHz com **12 bits** (não 13), relógio XTAL e `LEDC_SLEEP_MODE_KEEP_ALIVE` (ADR 0019). O duty máximo fica em 95 % (`BACKLIGHT_DUTY_TOP`).
+* **Leitura:** a cada 500 ms (`period_ms`), com média exponencial (3/4 do valor anterior) e zona morta de 100 mV em cada extremo do potenciómetro.
+* **Brilho mínimo sem interação e botão BOOT:** ver ADR 0019, ponto 4. O `screen_timeout_s` continua a ser aceite no `config.json`, mas não tem efeito.
+* **Remoção do potenciómetro:**
+  * *pull-down* externo de 100 kΩ entre o GPIO0 e o GND. O *pull-down* interno (`gpio_pulldown_en()` + `gpio_sleep_sel_dis()`) não fixou o pino a 0 V nesta montagem: sem potenciómetro, o pino flutuava e as leituras pareciam rotações;
+  * um salto de mais de 100 mV para menos de 30 mV numa só leitura é tratado como remoção: mantém-se o último brilho, também ao sair do brilho mínimo. Volta a seguir o potenciómetro quando a leitura sobe outra vez;
+  * limitação: uma rotação até ao mínimo em menos de 500 ms não se distingue de uma remoção. Basta mexer no potenciómetro para voltar ao normal.

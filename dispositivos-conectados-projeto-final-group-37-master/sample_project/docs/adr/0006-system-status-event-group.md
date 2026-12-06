@@ -39,3 +39,7 @@ O LED lia o event group a cada 100 ms e o ecrã a cada 250 ms, só para saber se
 ### Consequências
 * O `system_status` continua a não incluir cabeçalhos de quem o lê (guarda apenas `TaskHandle_t` e `SemaphoreHandle_t`), mantendo o RNF7.
 * O LED só é atualizado quando o estado muda. `status_led_set_state()` passou a ser privada e `status_led_demo_button_start()` foi removida, como previsto neste ADR.
+
+## Atualização 2026-12-06: estado atual
+* Bits acrescentados depois da decisão inicial: `CONFIG_ERROR`, `TIME_SYNCED` (ADR 0013), `WIFI_CONNECTING` e `WIFI_AUTH_FAIL` (ADR 0016). O número de pendentes (`system_status_set_pending()`) e a passkey (`system_status_set_passkey()`, RF9') são valores guardados no mesmo componente, fora do event group.
+* Os 4 *listeners* (`SYS_STATUS_MAX_LISTENERS`) estão ocupados: LED, ecrã, `ble_task` (estado do provisionamento) e `backlight`. Um novo leitor obriga a aumentar o limite.

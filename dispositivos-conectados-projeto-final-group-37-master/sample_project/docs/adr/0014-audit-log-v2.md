@@ -21,3 +21,7 @@ O `audit.log` da v1.0 tinha apenas o *uptime* e reutilizava códigos de evento e
 ## Consequências
 * O `oplog` passa a depender do `system_status` (bit `TIME_SYNCED`); o `timesync` regista no `oplog` sem dependência circular.
 * Um módulo novo recebe uma gama de códigos nova no enum.
+
+## Atualização 2026-12-06: gamas de códigos
+* Gamas acrescentadas: **7xxx configuração** (7000–7010) e **9xxx fonte de energia** (9000–9003, ADR 0019 e 0020).
+* 7010: `config.json` lido depois de o cartão ser inserido (ADR 0011).

@@ -1,7 +1,7 @@
 # ADR 0015: Serviço GATT proprietário de configuração (RF9 v1.0)
 
 * **Data:** 2026-11-25
-* **Estado:** Aceite (passkey no TFT e *bonds* persistentes ficam para o RF9' da v2.0)
+* **Estado:** Aceite    
 * **Requisitos associados:** RF9, RF10, RNF5, RNF6, RNF7
 
 ## Contexto
@@ -38,3 +38,10 @@ O RF9 exige um serviço proprietário que permita consultar e alterar, no mínim
 ## Atualização 2026-11-30
 * A característica do URI aceita também `coaps://`. Uma configuração `coaps://` sem PSK no `config.json` é recusada.
 * A identidade e a chave PSK do DTLS não são expostas pelo serviço GATT (RNF6'). Só podem ser definidas no ficheiro ou pela telemetria.
+
+
+## Atualização 2026-12-06: RF9' cumprido
+* A característica do URI (`E0C0DE04`) aceita `mqtt://`, `ws://`, `coap://` e `coaps://`.
+* A passkey é aleatória (`esp_random()`) e aparece no TFT enquanto o emparelhamento decorre; o ecrã não escurece nesse período (ADR 0019).
+* Só LE Secure Connections (`CONFIG_BT_NIMBLE_SM_SC_ONLY`). 
+* Os *bonds* são persistentes (`CONFIG_BT_NIMBLE_NVS_PERSIST`): um telemóvel emparelhado não precisa de nova passkey depois de um reinício.

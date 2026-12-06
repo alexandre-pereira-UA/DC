@@ -16,7 +16,7 @@ A versão anterior deste ADR assumia, por engano, uma redução de 25 % face a u
 * potenciómetro na mesma posição e nenhum cliente BLE ligado;
 * média calculada sobre 180 s (3 ciclos), excluindo o arranque.
 
-Neste montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou alimentada pelo mesmo ramo do J5.
+Nesta montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou alimentada pelo mesmo ramo do J5.
 
 ## Decisão
 1. **DFS e light sleep automático** (`power_mgmt`): `esp_pm_configure()` com 40–160 MHz e `light_sleep_enable = true`. É chamado no fim do `app_main`, depois de todos os periféricos configurados.
@@ -32,6 +32,7 @@ Neste montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
 5. **Janelas de rádio:**
    * Wi-Fi: `WIFI_PS_MAX_MODEM` com `listen_interval = 20` beacons (~2 s);
    * Wi-Fi: `CONFIG_ESP_WIFI_SLP_DEFAULT_MIN_ACTIVE_TIME = 10` ms, `MAX_ACTIVE_TIME = 60` s e `WAIT_BROADCAST_DATA_TIME = 10` ms;
+   * Wi-Fi: potência máxima de transmissão limitada a 10 dBm (`esp_wifi_set_max_tx_power(40)`, em unidades de 0,25 dBm), suficiente para o hotspot próximo.
    * BLE: advertising a 3000–3200 ms (o valor por omissão do NimBLE é ~40 ms).
 6. **Deteção de falhas independente do período:** verificação a cada 10 s entre leituras, com um I2C probe ao DHT20 e um CMD13 ao cartão SD. Deteta falhas e recuperações em ≤ 10 s sem impacto mensurável na média.
 7. **Sem deep sleep** (ver Alternativas).
@@ -41,12 +42,13 @@ Neste montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
 |---|---|---|
 | `esp_pm_configure()` | `power_mgmt.c` | DFS 40–160 MHz e light sleep automático |
 | `ledc_channel_config_t.sleep_mode = LEDC_SLEEP_MODE_KEEP_ALIVE` | `backlight.c` | PWM do ecrã ativo durante o light sleep |
-| `gpio_sleep_sel_dis()` | `app_main.c` | Pinos do TFT, SD, SPI, LED e marcador fixos no sono |
+| `gpio_sleep_sel_dis()` | `app_main.c` `backlight.c`  | Pinos do TFT, SD, SPI, LED, marcador fixos no sono e o potenciómetro |
 | `gpio_wakeup_enable()`, `esp_sleep_enable_gpio_wakeup()` | `backlight.c` | O BOOT acorda o chip e repõe o brilho |
 | `esp_wifi_set_ps(WIFI_PS_MAX_MODEM)`, `wifi_config_t.sta.listen_interval` | `wifi_manager.c` | Modem sleep do Wi-Fi, com acordar a cada ~2 s |
 | `CONFIG_ESP_WIFI_SLP_DEFAULT_*` | `sdkconfig.defaults` | Menos tempo acordado e menos pacotes de manutenção |
-| `ble_gap_adv_params.itvl_min/itvl_max` | `ble_gap.c` | Advertising a ~2 s |
+| `ble_gap_adv_params.itvl_min/itvl_max` | `ble_gap.c` | Advertising a ~3 s |
 | `esp_pm_dump_locks()` com `CONFIG_PM_PROFILING` | `app_main.c` (só em diagnóstico) | Percentagem de tempo em sono e locks ativos |
+| `esp_wifi_set_max_tx_power(40)` | `wifi_manager.c` | Menos corrente em cada transmissão |
 
 ## Medições
 | Etapa | Média | Em relação à v1.0 | Observação no perfil |
@@ -90,4 +92,3 @@ A v2.0 consome **29,1 % da v1.0**, uma **redução de 71 %**. O limite de 25 % *
 * O campo `screen_timeout_s` do `config.json` continua a ser aceite, mas não tem efeito: os tempos do brilho mínimo são constantes do `backlight.c`.
 * O `CONFIG_PM_PROFILING` tem de estar desligado nas medições.
 * Para as opções novas do `sdkconfig.defaults` terem efeito, é preciso apagar o `sdkconfig` local.
-Pull-down externo de 100 kΩ no GPIO0 (ADC do potenciómetro): sem potenciómetro, o pino fica a 0 V em vez de flutuar, o que permite detetar a remoção (salto para < 30 mV) e manter o último brilho. O pull-down interno não fixou o pino a 0 V nesta montagem, por isso a resistência é externa."

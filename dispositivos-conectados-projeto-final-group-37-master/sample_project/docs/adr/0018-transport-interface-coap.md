@@ -109,7 +109,7 @@ Estado: implementado, por validar na placa.
     * `PUT` com JSON entra no mesmo `config_submit_json()` do MQTT (validação e ensaio de 60 s do ADR 0011). Responde `2.04` quando a mensagem é aceite para validação; o resultado (`applied`, `rejected` com o motivo) fica no eco;
     * `GET` devolve o eco (`config_build_echo()`), sem segredos (RNF6').
 5. **Origem das leituras:** o dispatcher tem um novo consumidor, `live` (ver ADR 0003). A `telemetry_task` fica só com a mais recente e passa-a ao transporte por `transport_t.live()` (NULL no MQTT). O CoAP copia-a para uma fila de 2 posições lida pela `coap_io_task`; se estiver cheia, descarta-se a mais antiga.
-6. Sem sessão cliente, a `coap_io_task` continua a chamar `coap_io_process()` (espera de 1 s) para servir os observadores.
+6. Sem sessão cliente, a `coap_io_task` continua a chamar `coap_io_process()` para servir os observadores: espera até 2 s em repouso (`IDLE_WAIT_MS`, RF11) e 200 ms com envios em curso (`IO_WAIT_MS`).
 
 ### Alternativas consideradas
 * **Tarefa própria para o servidor CoAP.** Duas tarefas a usar a mesma libcoap obrigariam a proteger todas as chamadas; a libcoap não é segura entre tarefas.
@@ -122,4 +122,18 @@ Estado: implementado, por validar na placa.
 * Mais RAM por observador e por sessão DTLS de servidor.
 * `CONFIG_COAP_SERVER_SUPPORT=y` no `sdkconfig.defaults`.
 * Cliente de teste: `tools/coap_client.py` (`observe`, `get`, `put`, com `coap://` ou `coaps://` e `--key`).
-o servidor só é dado como ligado depois de responder a um ping CoAP (CON vazio, RFC 7252 §4.3); em UDP não há ligação que o confirme
+
+## Atualização 2026-12-06: confirmação do servidor por ping CoAP
+
+### Contexto
+Em UDP, criar a sessão não prova que o servidor existe. O nó chamava `on_connected()` assim que a sessão era criada: sem servidor, o ecrã mostrava `SRV`, o `audit.log` registava 4000 e o LED ficava amarelo durante ~66–93 s, até as retransmissões se esgotarem; depois repetia o ciclo a cada ~75 s.
+
+### Decisão
+* Com a sessão pronta (e, em `coaps://`, com o handshake terminado), o nó envia um **ping CoAP** (CON vazio, RFC 7252 §4.3, `coap_session_send_ping()`). Só a resposta (RST, recebida como `COAP_NACK_RST`, ou um ACK vazio, recebido pelo *pong handler*) chama `on_connected()`.
+* Sem resposta depois das retransmissões, o servidor é dado como em baixo e a sessão é tentada de novo 10 s depois. Não é enviada nenhuma leitura enquanto o servidor não responde.
+* O servidor de teste responde ao ping com RST. Antes respondia com um ACK com 4.04, que a libcoap não aceita como resposta a uma mensagem vazia.
+
+### Consequências
+* Sem servidor, o ecrã mostra `WF`, o LED fica verde e o `audit.log` não regista ligações falsas.
+* A deteção de um servidor ausente continua a demorar o tempo das retransmissões (~45–93 s).
+* Em `coaps://` o ping é redundante, porque o handshake já prova que o servidor existe, mas não tem custo relevante.

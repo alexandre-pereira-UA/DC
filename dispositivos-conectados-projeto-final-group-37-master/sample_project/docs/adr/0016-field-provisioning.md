@@ -23,7 +23,6 @@ O RF10 exige que, na ausência de configuração de rede válida, o nó entre em
 * **Reiniciar a placa depois de gravar:** mais simples, mas corta a ligação BLE e interrompe a amostragem.
 * **Entrar em provisionamento em qualquer falha de ligação:** um corte de rede normal obrigaria a reconfigurar o nó.
 
-
 ## Consequências
 * **Limitação até ao RF13 (v2.0):** se o URI mudar com o cliente MQTT já ligado, a mudança só tem efeito no arranque seguinte.
 * Nesta versão a palavra-passe fica no `config.json` em claro; a passagem para NVS cifrado é o RNF6' da v2.0.
@@ -31,3 +30,9 @@ O RF10 exige que, na ausência de configuração de rede válida, o nó entre em
 
 ## Atualização 2026-11-30
 * A configuração de rede aplicada pelo BLE (`config_set_network()`) passa pelo ensaio de 60 s do ADR 0011: se não ligar ao servidor, volta à rede anterior. No primeiro provisionamento não há rede anterior e não há ensaio.
+
+## Atualização 2026-12-06
+* A configuração de rede é válida com qualquer esquema suportado: `mqtt://`, `ws://`, `coap://` ou `coaps://`.
+* A limitação "mudança de URI só no arranque seguinte" deixou de existir: a troca é feita em execução (RF13, ADR 0018).
+* A passkey aparece no TFT (ADR 0015), por isso o provisionamento no terreno já não precisa de computador.
+* Sem cartão no arranque, o nó entra em provisionamento. Inserido o cartão, o `config.json` é lido e o nó liga-se sem reiniciar (ADR 0011).

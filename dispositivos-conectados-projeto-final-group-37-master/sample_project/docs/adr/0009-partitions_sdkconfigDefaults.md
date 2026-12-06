@@ -23,3 +23,7 @@ Tanto a tabela de partições por omissão (1 MB) como o *preset* "Single factor
 * **Folga atual (medida em 2026-11-15):** A partição `factory` de 3 MB (`3.145.728` B) oferece uma folga de **~1.488 KB (~1,45 MiB, ~48% livre)** face ao binário atual (~1,55 MiB), permitindo implementar os serviços RF9, RF10 e eventuais opções TLS sem novos ajustes de partição.
 * **Memória RAM:** A utilização de DIRAM mantém-se saudável em **47,04%** (~234 KB livres).
 * **Manutenção:** É obrigatório repetir o `idf.py size` sempre que forem ativadas novas pilhas ou bibliotecas pesadas (ex.: `mqtts://`/`wss://`) e validar periodicamente num *clone* limpo se o `sdkconfig.defaults` gera um build funcional sem intervenção manual.
+
+## Atualização 2026-12-06: tamanho na v2.0
+* Com a libcoap (cliente e servidor), o DTLS-PSK do MbedTLS, a persistência de *bonds* do NimBLE e a gestão de energia, `idf.py size` dá **<preencher> KB** de aplicação, com **<preencher> %** de folga na partição `factory` de 3 MB e **<preencher> %** de DIRAM.
+* O `sdkconfig.defaults` ganhou: `CONFIG_COAP_CLIENT_SUPPORT`, `CONFIG_COAP_SERVER_SUPPORT`, `CONFIG_BT_NIMBLE_NVS_PERSIST`, Secure Connections só (`SM_SC_ONLY`), e as opções de energia do ADR 0019. Para terem efeito, é preciso apagar o `sdkconfig` local.
