@@ -28,12 +28,12 @@
 | **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | funcional | — |
 | **RF18** | Indicar nº de leituras adquiridas e não confirmadas | funcional | — |
 | **RF19** | Nivel da bateria | não iniciado | — |
-| **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
+| **RNF1** | Distribuição por tarefas sem bloqueio | validado | |
 | **RNF2** | Tolerância a falhas na rede | em curso | — |
 | **RNF3** | Tempo de resposta adequado | em curso | — |
-| **RNF4** | Interface simples e intuitiva | em curso | — |
-| **RNF5** | Alteração parâmetros sem recompilar | em curso | — |
-| **RNF6** | Práticas de segurança robustas | não iniciado | — |
+| **RNF4** | Interface simples e intuitiva | em curso | "doc/evidence/RF1-RF2" "doc/evidence/RF9/passkey.png"    |
+| **RNF5** | Alteração parâmetros sem recompilar | em curso | "RF5-RF12-RF13-RF15" "RF14/PUT-GET-Config-Applied.png" "RF7/Rollback-60s.pn" |
+| **RNF6** | Práticas de segurança robustas | não iniciado | "RF14/PUT-GET-Config-Applied.png" "RF9/Authenticated-Wtrite-Aplicatted.png, Bond-Auth-Encrip-Connection.png, PairingFailed.png" |
 | **RNF7** | Interfaces públicas e independência | em curso | — |
 | **RNF8** | Orçamento Energético | não iniciado | — |
 
