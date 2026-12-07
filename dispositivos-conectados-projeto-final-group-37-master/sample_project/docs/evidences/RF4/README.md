@@ -1,5 +1,7 @@
 # Evidências — RF4' (persistência no cartão microSD)
 
+> Esta pasta também evidencia o **RNF2** (sem rede, as leituras continuam a ser gravadas no cartão) e o **RNF6** (o `audit.log` nunca regista credenciais).
+
 Cada leitura é gravada no microSD **antes** de ser enviada: o cartão é a fila persistente de onde a
 telemetria lê (RF5', RF17). Uma leitura só sai da fila quando o servidor confirma a entrega; as
 confirmações avançam um cursor, não apagam linhas (ADR 0012, ADR 0017).
@@ -26,11 +28,11 @@ Os segmentos só são apagados quando falta espaço e todos os seus registos já
 ## Ficheiros
 | Ficheiro | O que mostra |
 |---|---|
-| `SD-Files.png` | Raiz do cartão: pasta `queue/`, `audit.log` e `config.json` |
-| `Queue-Segments-Cursor.png` | `queue/` com os segmentos `q000001`–`q000006` e o `cursor.dat`; segmentos completos com 69 KB (1000 × 70 B); os segmentos criados antes do SNTP aparecem com data de 1980 (sem relógio, o FAT usa a data mínima) |
-| `Queue.png` | Conteúdo de um segmento: cabeçalho, largura fixa com zeros à esquerda, `seq` consecutivos, primeira leitura antes do SNTP (`utc` a zeros, `flags` 001) e as seguintes com hora UTC (`flags` 003), uma por período de amostragem |
-| `AuditLog-Seq-SNTP-Provisioning.png` | `Boot: seq resumes at 16000` → `16064` (salto de bloco após reinício); `utc_ms` = 0 até ao `SNTP sync` (8000); arranque com gestão de energia (9003) e fonte USB (9000); recusa das credenciais → provisionamento → concluído (5003, 5004, 5005, ver RF10) |
-| `AuditLog-SDSensor-Reboot.png` | `SD back, dropped: 0 samples` (3003) depois de retirar e recolocar o cartão; `Queue open: N pending` (3004) a crescer entre arranques sem rede (pendentes sobrevivem ao reinício); `DHT20 read failed` → `DHT20 sensor recovered (health check)` (2001 → 2000, ver RF2); `seq` a avançar 64 por arranque (15808 → 15872 → 15936) |
+| [`SD-Files.png`](SD-Files.png) | Raiz do cartão: pasta `queue/`, `audit.log` e `config.json` |
+| [`Queue-Segments-Cursor.png`](Queue-Segments-Cursor.png) | `queue/` com os segmentos `q000001`–`q000006` e o `cursor.dat`; segmentos completos com 69 KB (1000 × 70 B); os segmentos criados antes do SNTP aparecem com data de 1980 (sem relógio, o FAT usa a data mínima) |
+| [`Queue.png`](Queue.png) | Conteúdo de um segmento: cabeçalho, largura fixa com zeros à esquerda, `seq` consecutivos, primeira leitura antes do SNTP (`utc` a zeros, `flags` 001) e as seguintes com hora UTC (`flags` 003), uma por período de amostragem |
+| [`AuditLog-Seq-SNTP-Provisioning.png`](AuditLog-Seq-SNTP-Provisioning.png) | `Boot: seq resumes at 16000` → `16064` (salto de bloco após reinício); `utc_ms` = 0 até ao `SNTP sync` (8000); arranque com gestão de energia (9003) e fonte USB (9000); recusa das credenciais → provisionamento → concluído (5003, 5004, 5005, ver RF10) |
+| [`AuditLog-SDSensor-Reboot.png`](AuditLog-SDSensor-Reboot.png) | `SD back, dropped: 0 samples` (3003) depois de retirar e recolocar o cartão; `Queue open: N pending` (3004) a crescer entre arranques sem rede (pendentes sobrevivem ao reinício); `DHT20 read failed` → `DHT20 sensor recovered (health check)` (2001 → 2000, ver RF2); `seq` a avançar 64 por arranque (15808 → 15872 → 15936) |
 
 ## Teste 1 — Formato e organização da fila
 | Campo | Valor |
@@ -48,7 +50,7 @@ Os segmentos só são apagados quando falta espaço e todos os seus registos já
 | Campo | Valor |
 |---|---|
 | Procedimento | Retirar o cartão durante o funcionamento e voltar a colocá-lo. |
-| Resultado | A falha é detetada em ≤ 10 s (verificação periódica por CMD13) e assinalada no ecrã e no LED; o cartão é remontado automaticamente (tentativa a cada 3 s) e o `audit.log` regista `SD back` com o número de leituras perdidas enquanto esteve fora. |
+| Resultado | A falha é detetada em ≤ 10 s (verificação periódica por CMD13) e assinalada no ecrã e no LED; o cartão é remontado automaticamente (tentativa a cada 3 s) e o `audit.log` regista `SD back, dropped` com o número de leituras perdidas enquanto esteve fora. |
 
 ## Observações
 * Registos feitos antes do SNTP: ficam com `utc` a zeros e `flags` 001; o `seq` e o `uptime_ms` mantêm a ordem, e o servidor recebe-os assinalados como "sem hora" (ADR 0012).

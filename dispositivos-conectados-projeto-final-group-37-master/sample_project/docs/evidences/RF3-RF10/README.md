@@ -1,21 +1,36 @@
-# Evidências de validação
+# Evidências — RF3 (LED de estado) e RF10 (provisionamento)
 
-## Evidência
-* Vídeo curto do comportamento (`Colors_LED.mp4`).
+> Esta pasta também evidencia o **RNF4** (estado do nó visível de relance pelo LED).
 
-## Modelo de teste (Arrancar sem o DHT20 ligado e ligá-lo depois)
+O LED RGB (WS2812, GPIO8) mostra o estado do nó a partir do `system_status` (ADR 0006), por esta ordem
+de prioridade: **vermelho** = erro (sensor, cartão ou cartão cheio), **amarelo** = leituras em
+transmissão à espera de confirmação, **azul a piscar** = provisionamento, **verde** = normal.
+O brilho foi reduzido a 25 % (`LED_BRIGHTNESS_PCT`) para poupar energia, mantendo as cores (ADR 0019).
+
+Sem uma configuração de rede válida, ou quando o ponto de acesso recusa as credenciais, o nó entra em
+**provisionamento** (RF10): continua a amostrar e a gravar, anuncia por BLE e aceita SSID, password e URI
+pelo serviço de configuração (ADR 0016).
+
+## Ficheiros
+| Ficheiro | Requisito | O que mostra |
+|---|---|---|
+| [`Colors_LED.mp4`](Colors_LED.mp4) | RF3 | Auto-teste das 4 cores no arranque e depois o LED vermelho por falta do DHT20; verde quando o sensor volta |
+| [`Provisioning.mp4`](Provisioning.mp4) | RF10, RF3 | Entrada em provisionamento (LED azul a piscar) e configuração por BLE |
+| [`Provisioning-Error.mp4`](Provisioning-Error.mp4) | RF10 | Credenciais recusadas pelo ponto de acesso: o nó passa a provisionamento |
+| [`Provisioning-SlowRetry.mp4`](Provisioning-SlowRetry.mp4) | RF10 | Em provisionamento, o nó volta a tentar as credenciais guardadas a cada 30 s |
+
+## Teste 1 — Cores do LED
 | Campo | Valor |
 |---|---|
-| Teste | Arrancar sem o DHT20 ligado e ligá-lo depois. |
-| Requisitos associados | RF1, RF2, RF3, RNF1, RNF2 |
-| Procedimento | 1. Desconectar a linha de dados do DHT20 na breadboard.<br>2. Ligar a alimentação / fazer reset à placa.<br>3. Observar a sinalização no ecrã e LED.<br>4. Reconectar o sensor com o sistema em funcionamento contínuo. |
-| Resultado obtido 1 | No ecrã TFT surge a indicação "T: ERR" e "H: ERR" a vermelho na área de medição. |
-| Resultado obtido 2 | O LED RGB fixa-se a vermelho permanente após a sequência de arranque. |
-| Resultado obtido 3 | Ao reconectar o sensor, o ecrã TFT volta automaticamente a apresentar os valores medidos reais e o estado da barra superior. |
-| Resultado obtido 4 | O LED RGB transita de forma autónoma para verde (estado normal), sem necessidade de reiniciar o nó. |
+| Procedimento | 1. Arrancar sem o DHT20 ligado.<br>2. Observar o LED.<br>3. Ligar o sensor. |
+| Resultado | No primeiro segundo o LED percorre verde, amarelo, azul e vermelho (auto-teste). Depois fica vermelho por falta do sensor; ao ligar o sensor passa a verde sem reiniciar. Em cada envio pisca a amarelo até à confirmação. |
+
+## Teste 2 — Provisionamento
+| Campo | Valor |
+|---|---|
+| Procedimento | 1. Arrancar com credenciais erradas (ou sem rede configurada).<br>2. Observar o LED e o ecrã.<br>3. No nRF Connect, emparelhar e escrever SSID, password e URI e o comando de aplicar. |
+| Resultado | O nó entra em provisionamento (LED azul a piscar) sem parar a amostragem. A nova configuração fica 60 s em teste e é confirmada quando o servidor responde (RF7'). |
 
 ## Observações
-
-* **Auto-teste de arranque:** No primeiro segundo após a inicialização, o sistema executa um auto-teste automático ao LED RGB, percorrendo sequencialmente as 4 cores de funcionamento do sistema: **Verde**, **Amarelo**, **Azul** e **Vermelho**. 
-* **Sinalização do erro real:** Apenas após a conclusão do auto-teste (~1.6 s) é que a máquina de estados assume o estado real do nó, fixando o LED a **Vermelho** devido à ausência de resposta do sensor DHT20 no barramento I2C.
-* **Recuperação:** Ao voltarmos a ligar o DHT20, o LED fica verde e volta a aparecer o T e H.
+* Com o nó em provisionamento, as credenciais guardadas continuam a ser tentadas a cada 30 s: se o problema era o ponto de acesso desligado, o nó volta sozinho.
+* O motivo do provisionamento fica no `audit.log` (5003–5005).

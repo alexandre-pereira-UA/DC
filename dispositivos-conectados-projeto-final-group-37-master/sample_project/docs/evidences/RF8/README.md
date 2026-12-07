@@ -1,8 +1,10 @@
 # Evidências de validação — RF8
 
+> Esta pasta também evidencia o **RNF2** (o BLE continua a funcionar sem Wi-Fi nem servidor) e o **RNF4** (estado `B:ADV`/`B:CONN` no ecrã).
+
 ## Evidências
-* Imagens (`Ble_Adv.jpeg`) / (`Ble_Connect.jpeg`).
-* Vídeo curto do comportamento (`notification.mp4`).
+* Imagens ([`Ble_Adv.jpeg`](Ble_Adv.jpeg)) / ([`Ble_Connect.jpeg`](Ble_Connect.jpeg)).
+* Vídeo curto do comportamento ([`notification.mp4`](notification.mp4)).
 
 
 ## Teste 1: Descoberta, Leitura e Notificações no nRF Connect

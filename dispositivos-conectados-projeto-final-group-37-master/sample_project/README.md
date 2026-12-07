@@ -9,34 +9,33 @@
 
 | Req. | Descrição abreviada | Estado | Evidência de validação |
 | :--- | :--- | :--- | :--- |
-| **RF1** | Aquisição periódica DHT20 | funcional | — |
-| **RF2** | Visualização no TFT | funcional | — |
-| **RF3** | Indicação de estado por LED RGB | funcional | - |
-| **RF4** | Registo no microSD e log | em curso | — |
-| **RF5** | Publicação telemetria remota | funcional | — |
-| **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
-| **RF7** | Leitura de configurações em JSON | em curso | — |
-| **RF8** | GATT Server BLE (Sensing Service) | funcional | — |
-| **RF9** | GATT proprietário de configuração | em curso | — |
-| **RF10** | Provisionamento em campo BLE | em curso | — |
-| **RF11** | Estratégia de redução de consumo | não iniciado | — |
-| **RF12** | Suporte de telemetria CoAP | em curso | — |
-| **RF13** | Protocolo de telemetria exclusivamente pelo URI | em curso | — |
-| **RF14** | CON/ACK e expor um recurso observável  | em curso | — |
-| **RF15** | Estabelecer a sessão com DTLS usando PSK | não iniciado | — |
-| **RF16** | Comparação fundamentada, com medições próprias | não iniciado | — |
-| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | funcional | — |
-| **RF18** | Indicar nº de leituras adquiridas e não confirmadas | funcional | — |
-| **RF19** | Nivel da bateria | não iniciado | — |
-| **RNF1** | Distribuição por tarefas sem bloqueio | validado | |
-| **RNF2** | Tolerância a falhas na rede | em curso | — |
-| **RNF3** | Tempo de resposta adequado | em curso | — |
-| **RNF4** | Interface simples e intuitiva | em curso | "doc/evidence/RF1-RF2" "doc/evidence/RF9/passkey.png"    |
-| **RNF5** | Alteração parâmetros sem recompilar | em curso | "RF5-RF12-RF13-RF15" "RF14/PUT-GET-Config-Applied.png" "RF7/Rollback-60s.pn" |
-| **RNF6** | Práticas de segurança robustas | não iniciado | "RF14/PUT-GET-Config-Applied.png" "RF9/Authenticated-Wtrite-Aplicatted.png, Bond-Auth-Encrip-Connection.png, PairingFailed.png" |
-| **RNF7** | Interfaces públicas e independência | em curso | — |
-| **RNF8** | Orçamento Energético | não iniciado | — |
-
+| **RF1** | Aquisição periódica DHT20 | validado | [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RF2** | Visualização no TFT | validado | [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RF3** | Indicação de estado por LED RGB | validado | [RF3-RF10](docs/evidences/RF3-RF10/) |
+| **RF4'** | Registo no microSD (fila persistente, UTC, `seq`) e log | validado | [RF4](docs/evidences/RF4/) |
+| **RF5'** | Telemetria com entrega confirmada (PUBACK / ACK) | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF6** | Controlo de brilho por potenciómetro | validado | [RF6](docs/evidences/RF6/) |
+| **RF7'** | Configuração em execução (validação, gravação atómica, reversão, eco) | validado | [RF7](docs/evidences/RF7/) |
+| **RF8** | GATT Server BLE (Environmental Sensing) | validado | [RF8](docs/evidences/RF8/) |
+| **RF9'** | GATT de configuração com emparelhamento seguro | validado | [RF9](docs/evidences/RF9/) |
+| **RF10** | Provisionamento em campo por BLE | validado | [RF3-RF10](docs/evidences/RF3-RF10/) |
+| **RF11** | Estratégia de redução de consumo | validado | [RF11-RNF8](docs/evidences/RF11-RNF8/) |
+| **RF12** | Telemetria por CoAP (CON/ACK) | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF13** | Protocolo escolhido só pelo URI, em execução | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF14** | CON/ACK, token, retransmissão, duplicados e recurso observável | validado | [RF14](docs/evidences/RF14/) |
+| **RF15** | CoAPS com DTLS-PSK | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF16** | Comparação fundamentada dos protocolos, com medições próprias | em curso | [RF16](docs/evidences/RF16/) |
+| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) |
+| **RF18** | Número de leituras adquiridas e não confirmadas | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) |
+| **RF19** | Nível da bateria (BLE e telemetria) | validado | [RF19](docs/evidences/RF19/) |
+| **RNF1** | Código modular, tarefas FreeRTOS sem bloqueio | validado | [RNF1](docs/evidences/RNF1/) · [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RNF2** | Tolerância a falhas de rede | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) · [Desl_Rec.mp4](docs/evidences/RF5-RF12-RF13-RF15/Desl_Rec.mp4) · [RF8](docs/evidences/RF8/) |
+| **RNF3** | Tempo de resposta adequado | validado | [RNF3](docs/evidences/RNF3/) |
+| **RNF4** | Interface simples e intuitiva | validado | [Temp_Hum_TFT.jpeg](docs/evidences/RF1-RF2/Temp_Hum_TFT.jpeg) · [Colors_LED.mp4](docs/evidences/RF3-RF10/Colors_LED.mp4) · [PassKey.jpeg](docs/evidences/RF9/PassKey.jpeg) |
+| **RNF5** | Alteração de parâmetros sem recompilar | validado | [RF7](docs/evidences/RF7/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [RF19](docs/evidences/RF19/) · [RF13 (Teste 4)](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RNF6'** | Segurança: credenciais e PSK nunca legíveis por nenhuma interface | validado | [RF9](docs/evidences/RF9/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [WireSharkCoaps.pcapng](docs/evidences/RF5-RF12-RF13-RF15/CoAPs/WireSharkCoaps.pcapng) |
+| **RNF7** | Interfaces públicas e independência dos módulos | validado | [RNF7](docs/evidences/RNF7/) |
+| **RNF8** | Orçamento energético (≤ 25 % da v1.0) | validado | [RF11-RNF8](docs/evidences/RF11-RNF8/) (18,81 mA = 23,7 % de 79,49 mA) |
 
 
 ---

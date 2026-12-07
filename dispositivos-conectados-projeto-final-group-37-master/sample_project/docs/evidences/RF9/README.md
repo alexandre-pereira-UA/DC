@@ -1,5 +1,7 @@
 # Evidências — RF9' (configuração por BLE com emparelhamento seguro)
 
+> Esta pasta também evidencia o **RNF6** (a password do Wi-Fi é só de escrita e as características de configuração exigem ligação cifrada e autenticada), o **RNF5** (período alterado por BLE sem recompilar) e o **RNF4** (passkey mostrada no ecrã).
+
 O serviço GATT proprietário de configuração (UUID base do grupo `E0C0DE00-0000-4000-8000-00000000040C`)
 só aceita leituras e escritas numa ligação **cifrada e autenticada**. O emparelhamento usa apenas
 **LE Secure Connections** com proteção **MITM por passkey**, mostrada no ecrã TFT, e os *bonds* ficam
@@ -18,15 +20,19 @@ guardados em NVS (ADR 0015).
 ## Ficheiros
 | Ficheiro | O que mostra |
 |---|---|
-| `Pairing-Request.png` | `BLE connected` e, ao tentar aceder ao serviço, `Pairing requested: passkey shown on TFT` |
-| `PassKey.jpeg` | Ecrã com `BLE PAIRING - PASSKEY: 773457 / INTRODUZA NO TELEMOVEL` |
-| `Bond-Auth-Encrip-Connection.png` | `Link security: encrypted=1 authenticated=1 bonded=1 key_size=16`: ligação cifrada, autenticada (MITM) e com *bond*, chave de 128 bits |
-| `Authenticated-Wtrite-Aplicatted.png` | Escrita na característica 1 numa ligação autenticada: `Period 15 s via BLE: ESP_OK` |
-| `Bond-Reconection-noPasskey.png` | Reconexão com o *bond* guardado: escrita aceite (`Period 10 s via BLE: ESP_OK`) sem novo pedido de passkey |
-| `PairingFailed.png` | `encrypted=0 authenticated=0 bonded=0` e `Pairing/encryption failed: status=13` (`BLE_HS_ETIMEOUT`: passkey não introduzida a tempo) |
-| `Connected.mp4` | Primeiro emparelhamento: passkey no TFT, introduzida no nRF Connect, acesso ao serviço |
-| `Reconnect-Bond.mp4` | Desligar e voltar a ligar: o telemóvel liga-se sem pedir a passkey |
-| `WrongPasskey.mp4` | Passkey errada: o emparelhamento é recusado e as características continuam inacessíveis |
+| [`Pairing-Request.png`](Pairing-Request.png) | `BLE connected` e, ao tentar aceder ao serviço, `Pairing requested: passkey shown on TFT` |
+| [`PassKey.jpeg`](PassKey.jpeg) | Ecrã com `BLE PAIRING - PASSKEY: 773457 / INTRODUZA NO TELEMOVEL` |
+| [`Bond-Auth-Encrip-Connection.png`](Bond-Auth-Encrip-Connection.png) | `Link security: encrypted=1 authenticated=1 bonded=1 key_size=16`: ligação cifrada, autenticada (MITM) e com *bond*, chave de 128 bits |
+| [`Authenticated-Wtrite-Aplicatted.png`](Authenticated-Wtrite-Aplicatted.png) | Escrita na característica 1 numa ligação autenticada: `Period 15 s via BLE: ESP_OK` |
+| [`Bond-Reconection-noPasskey.png`](Bond-Reconection-noPasskey.png) | Reconexão com o *bond* guardado: escrita aceite (`Period 10 s via BLE: ESP_OK`) sem novo pedido de passkey |
+| [`PairingFailed.png`](PairingFailed.png) | `encrypted=0 authenticated=0 bonded=0` e `Pairing/encryption failed: status=13` (`BLE_HS_ETIMEOUT`: passkey não introduzida a tempo) |
+| [`Connected.mp4`](Connected.mp4) | Primeiro emparelhamento: passkey no TFT, introduzida no nRF Connect, acesso ao serviço |
+| [`Reconnect-Bond.mp4`](Reconnect-Bond.mp4) | Desligar e voltar a ligar: o telemóvel liga-se sem pedir a passkey |
+| [`WrongPasskey.mp4`](WrongPasskey.mp4) | Passkey errada: o emparelhamento é recusado e as características continuam inacessíveis |
+| [`Cancel-PassKey.mp4`](Cancel-PassKey.mp4) | Pedido de passkey cancelado no telemóvel: o emparelhamento falha e o serviço continua inacessível |
+| [`Pairing-Failed-Log.png`](Pairing-Failed-Log.png) | Monitor: `Pairing requested: passkey shown on TFT` → `encrypted=0 authenticated=0 bonded=0` → `Pairing/encryption failed: status=1288` (passkey errada) |
+| [`Log-Auth-Failed.jpeg`](Log-Auth-Failed.jpeg) | Registo da falha de autenticação |
+| [`AuditLog-Pairing-Failed.png`](AuditLog-Pairing-Failed.png) | `audit.log`: `2,112512,0,WARN,6003,"BLE pairing failed"` |
 
 ## Teste 1 — Emparelhamento com passkey no ecrã
 | Campo | Valor |
