@@ -10,6 +10,8 @@ static const char *TAG = "STATUS_LED";
 #define PROV_BLINK_MS      500
 #define SELFTEST_STEP_MS   400
 #define TX_PULSE_MIN_MS    300   
+#define LED_BRIGHTNESS_PCT  25      /* scales every colour; 100 = original values */
+#define DIM(v)              ((v) * LED_BRIGHTNESS_PCT / 100)
 
 typedef enum {
     LED_STATE_NORMAL,
@@ -23,10 +25,10 @@ static led_strip_handle_t s_led_strip = NULL;
 static void led_show(led_state_t state) {
     if (!s_led_strip) return;
     switch (state) {
-        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, 0, 0, 35, 0);  break; // Sporting //
-        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, 0, 40, 0, 0);  break; // Vermelho //
-        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, 0, 35, 30, 0); break; // Amarelo //
-        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, 0, 0, 0, 45);  break; // Azul   //
+        case LED_STATE_NORMAL:       led_strip_set_pixel(s_led_strip, DIM(0), DIM(0), DIM(35), DIM(0));  break; // Sporting //
+        case LED_STATE_ERROR:        led_strip_set_pixel(s_led_strip, DIM(0), DIM(40), DIM(0), DIM(0));  break; // Vermelho //
+        case LED_STATE_TRANSMISSION: led_strip_set_pixel(s_led_strip, DIM(0), DIM(35), DIM(30), DIM(0)); break; // Amarelo //
+        case LED_STATE_PROVISIONING: led_strip_set_pixel(s_led_strip, DIM(0), DIM(0), DIM(0), DIM(45));  break; // Azul   //
     }
     led_strip_refresh(s_led_strip);
 }

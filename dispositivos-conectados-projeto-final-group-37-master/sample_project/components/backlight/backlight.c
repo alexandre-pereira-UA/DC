@@ -33,6 +33,7 @@ static const char *TAG = "BACKLIGHT";
 #define BACKLIGHT_DIM_MIN_PERIOD_S 45      
 #define BUTTON_RELEASE_POLL_MS     30
 #define POT_ABSENT_MV              30     
+#define POT_ABSENT_READS           3     
 
 static adc_oneshot_unit_handle_t s_adc_unit = NULL;
 static adc_channel_t s_adc_channel;
@@ -126,7 +127,8 @@ static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
     int filtered_mv = -1;
-    int prev_raw_mv = -1;
+    int last_good_mv = -1;      
+    int low_reads = 0;        
     bool pot_absent = false;
     uint32_t duty = BACKLIGHT_DUTY_TOP;              
     bool dimmed = false;
@@ -159,22 +161,26 @@ static void backlight_task(void *arg) {
             (rising & (SYS_STATUS_BLE_CONN | SYS_STATUS_SERVER_UP))) {   
             activity = true;
         }
-
         int mv = 0;
         bool pot_ok = (read_pot_mv(cfg.pot_full_scale_mv, &mv) == ESP_OK);
         if (pot_ok) {
-            if (!pot_absent && mv < POT_ABSENT_MV && prev_raw_mv > POT_DEADBAND_MV) {
-                pot_absent = true;                         
-                ESP_LOGW(TAG, "Potentiometer removed: keeping duty %lu/%u", (unsigned long)duty,
-                         (unsigned)BACKLIGHT_DUTY_MAX);
-                } else if (pot_absent && mv > POT_DEADBAND_MV) {
-                pot_absent = false;                        
+            if (!pot_absent && mv < POT_ABSENT_MV && last_good_mv > POT_DEADBAND_MV) {
+                if (++low_reads >= POT_ABSENT_READS) {
+                    pot_absent = true;
+                    ESP_LOGW(TAG, "Potentiometer removed: keeping duty %lu/%u", (unsigned long)duty,
+                             (unsigned)BACKLIGHT_DUTY_MAX);
+                }
+            } else if (pot_absent && mv > POT_DEADBAND_MV) {
+                pot_absent = false;
+                low_reads = 0;
                 filtered_mv = mv;
                 ESP_LOGI(TAG, "Potentiometer back");
+            } else if (mv >= POT_ABSENT_MV) {
+                low_reads = 0;                     /* contact glitch is over */
             }
-            prev_raw_mv = mv;
+            if (mv >= POT_ABSENT_MV) last_good_mv = mv;
         }
-        if (pot_ok && !pot_absent) {
+        if (pot_ok && !pot_absent && low_reads == 0) {
             filtered_mv = (filtered_mv < 0) ? mv : (filtered_mv * 3 + mv) / 4;   
             if (last_applied_mv < 0 || abs(filtered_mv - last_applied_mv) >= (int)cfg.hysteresis_mv) {
                 bool first = (last_applied_mv < 0);
