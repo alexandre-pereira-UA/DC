@@ -604,6 +604,7 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
 
     struct stat st;
     if (stat(ECONODE_CONFIG_FILE_PATH, &st) != 0 && stat(CONFIG_TMP_PATH, &st) == 0) {
+        ESP_LOGW(TAG, "config.json missing: recovered from config.tmp (interrupted write)");
         rename(CONFIG_TMP_PATH, ECONODE_CONFIG_FILE_PATH);
     }
     if (stat(CONFIG_BAK_PATH, &st) != 0 && stat(CONFIG_BAK_TMP_PATH, &st) == 0) {
