@@ -33,7 +33,7 @@
 | **RNF3** | Tempo de resposta adequado | validado | [RNF3](docs/evidences/RNF3/) |
 | **RNF4** | Interface simples e intuitiva | validado | [Temp_Hum_TFT.jpeg](docs/evidences/RF1-RF2/Temp_Hum_TFT.jpeg) · [Colors_LED.mp4](docs/evidences/RF3-RF10/Colors_LED.mp4) · [PassKey.jpeg](docs/evidences/RF9/PassKey.jpeg) |
 | **RNF5** | Alteração de parâmetros sem recompilar | validado | [RF7](docs/evidences/RF7/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [RF19](docs/evidences/RF19/) · [RF13 (Teste 4)](docs/evidences/RF5-RF12-RF13-RF15/) |
-| **RNF6'** | Segurança: credenciais e PSK nunca legíveis por nenhuma interface | validado | [RF9](docs/evidences/RF9/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [WireSharkCoaps.pcapng](docs/evidences/RF5-RF12-RF13-RF15/CoAPs/WireSharkCoaps.pcapng) |
+| **RNF6'** | Segurança: credenciais e PSK nunca legíveis por nenhuma interface | em curso | [RF9](docs/evidences/RF9/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [WireSharkCoaps.pcapng](docs/evidences/RF5-RF12-RF13-RF15/CoAPs/WireSharkCoaps.pcapng) |
 | **RNF7** | Interfaces públicas e independência dos módulos | validado | [RNF7](docs/evidences/RNF7/) |
 | **RNF8** | Orçamento energético (≤ 25 % da v1.0) | validado | [RF11-RNF8](docs/evidences/RF11-RNF8/) (18,81 mA = 23,7 % de 79,49 mA) |
 
@@ -228,7 +228,7 @@ Recorremos a IA para desenhar a confirmação de entrega e a interface de transp
 Completar o RF12 com `coaps://` e o RF15 (DTLS com PSK lida do `config.json`), o RF13 (troca de transporte com a placa a correr, sem perder pendentes) e o RF14 (recurso observável segundo o RFC 7641). Terminar o RF7 atualizado (configuração pelo canal de telemetria, reversão aos 60 s e eco), mostrar a *passkey* no ecrã (RF9 atualizado). Medir o consumo com o PPK2 para o RNF8 e o RF16 e realizar evidências dos RFs.
 
 
-### Semana 6 (28/11 a __/12)
+### Semana 6 (28/11 a 10/12)
 
 **Requisitos trabalhados:** RF2, RF4 (atualizado), RF5 (atualizado), RF6, RF7 (atualizado), RF9 (atualizado), RF11, RF12, RF13, RF14, RF15, RF16, RF19, RNF2, RNF6, RNF8
 

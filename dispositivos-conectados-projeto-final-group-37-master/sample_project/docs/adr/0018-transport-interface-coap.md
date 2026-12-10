@@ -1,7 +1,7 @@
 # ADR 0018: Interface de transporte e telemetria CoAP (RF12, RF5', RF14)
 
 * **Data:** 2026-11-27
-* **Estado:** Aceite para `coap://`.
+* **Estado:** Aceite.
 * **Requisitos associados:** RF12, RF5', RF17, RNF1, RNF7
 
 ## Contexto
@@ -95,7 +95,7 @@ Requisitos acrescentados a este ADR: RF13, RF15, RNF6'.
 
 ## Atualização 2026-12-01: recurso observável no nó (RF14) e configuração por CoAP (RF7')
 Requisitos acrescentados a este ADR: RF14, RF7'.
-Estado: implementado, por validar na placa.
+Estado: implementado
 
 ### Decisão
 1. **O nó é também servidor CoAP**, no mesmo contexto da libcoap e na mesma `coap_io_task` do cliente: continua a haver uma única tarefa a usar a libcoap, sem mutex à volta da biblioteca.

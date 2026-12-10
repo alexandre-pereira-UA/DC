@@ -25,8 +25,7 @@ com o Wireshark. Ambiente: hotspot 2,4 GHz, portátil com Mosquitto local (1883 
 |---|---|
 | [`MQTT-Summary.png`](MQTT-Summary.png) | Resumo MQTT: `delivered=10 sent=10 resent=4 unacked=0`, payload 204 B, protocolo 232 B |
 | [`WS-Summary.png`](WS-Summary.png) | Resumo WS: `delivered=10 sent=10 resent=0 unacked=0`, payload 205 B, protocolo 243 B |
-| [`CoAP-Summary.png`](CoAP-Summary.png) | Resumo CoAP: `delivered=294 sent=298 resent=4 unacked=1`, payload 205 B, protocolo 242 B, `restore: n=1 last=515966 ms` |
-| [`CoAPs-Summary.png`](CoAPs-Summary.png) | Resumo CoAPS: `delivered=20 sent=20 resent=0 unacked=0`, payload 205 B, protocolo 300 B |
+| [`CoAPs-Summary.png`](COAPs-Summary.png) | Resumo CoAPS: `delivered=20 sent=20 resent=0 unacked=0`, payload 205 B, protocolo 300 B |
 | [`MQTT-Bytes.png`](MQTT-Bytes.png) | Wireshark (`mqtt`): PUBLISH QoS 1 de 283 B na trama (229 B de MQTT, Msg Len 226) e PUBACK de 58 B (4 B de MQTT) |
 | [`WS-Bytes.png`](WS-Bytes.png) | Wireshark (`websocket`): frame binária mascarada de 283 B (237 B = 8 de WebSocket + 229 de MQTT) e respostas de 60 B |
 | [`CoAP-Bytes.png`](CoAP-Bytes.png) | Wireshark (`coap`): CON POST de 276 B na trama (234 B de CoAP: 205 de payload + 29 de cabeçalho, token e opções) e ACK 2.04 de 50 B (8 B de CoAP) |

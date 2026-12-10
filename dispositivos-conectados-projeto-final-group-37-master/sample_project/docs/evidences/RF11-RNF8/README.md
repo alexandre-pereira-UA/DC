@@ -33,9 +33,8 @@ cenário, com amostragem ≥ 60 s, BLE detetável e telemetria operacional.
 |---|---|
 | [`v1-180s.png`](v1-180s.png) / [`v1-180s.ppk2`](v1-180s.ppk2) | v1.0: média de **79,49 mA** em 3:00,4 min; patamar ~70 mA e picos até ~370 mA |
 | [`v2-180s.png`](v2-180s.png) / [`v2-180s.ppk2`](v2-180s.ppk2) | v2.0: média de **18,81 mA** em 3:00 min; patamar baixo, picos do Wi-Fi/BLE e um bloco por leitura (a cada 60 s) |
-| [`PM-Config.png`](PM-Config.png) | Arranque: `Frequency switching config: CPU_MAX 160, APB_MIN 40, Light sleep: ENABLED` e `Power management: DFS 40-160 MHz, automatic light sleep ON` |
-| [`PM-Profiling.png`](PM-Profiling.png) | `esp_pm_dump_locks` (`CONFIG_PM_PROFILING`): **72 % do tempo em SLEEP**, 6 947 entradas em light sleep; o Wi-Fi segura o APB_MAX 23 % do tempo |
-| [`Backlight-Dim.png`](Backlight-Dim.png) | Leitura nova → `Screen brightness restored` → 5 s depois `No interaction: screen dimmed to minimum` |
+| [`PM-Config.png`](Power-Management.png) | Arranque: `Frequency switching config: CPU_MAX 160, APB_MIN 40, Light sleep: ENABLED` e `Power management: DFS 40-160 MHz, automatic light sleep ON` |
+| [`Backlight-Dim.png`](Backlight-Restored.png) | Leitura nova → `Screen brightness restored` → 5 s depois `No interaction: screen dimmed to minimum` |
 | [`v1-180s-PhoneHotspot.png`](v1-180s-PhoneHotspot.png) | Medição anterior da v1.0 (hotspot do telemóvel): 79,67 mA. Não usada no cálculo |
 | [`v2-180s-BLEConnected.png`](v2-180s-BLEConnected.png) | v2.0 **com um telemóvel ligado por BLE**: 25,55 mA. Fora do cenário do RNF8 (com ligação ativa o nó deixa de anunciar); mostra o custo de uma ligação BLE (~6–7 mA) |
 
