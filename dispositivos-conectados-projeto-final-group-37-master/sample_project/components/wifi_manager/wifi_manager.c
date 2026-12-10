@@ -29,6 +29,7 @@ static bool s_slow_retry = false;
 static bool s_wifi_was_up = true;          
 static uint32_t s_auth_failures = 0;
 
+// Verifica se o motivo da falha está ligado à palavra-passe.
 static bool is_auth_failure(uint8_t reason) {
     return reason == WIFI_REASON_AUTH_FAIL ||
            reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT ||
@@ -36,6 +37,7 @@ static bool is_auth_failure(uint8_t reason) {
            reason == WIFI_REASON_MIC_FAILURE;
 }
 
+// Ativa o modo de configuração de rede.
 static void enter_provisioning(const char *why) {
     s_retry_enabled = false;
     if (s_reconnect_timer) xTimerStop(s_reconnect_timer, 0);
@@ -47,6 +49,7 @@ static void enter_provisioning(const char *why) {
     oplog_log(OPLOG_LEVEL_WARN, OPLOG_WIFI_PROVISIONING, msg);
 }
 
+// Tenta ligar à rede guardada com menos frequência.
 static void start_slow_retry(void) {
     s_slow_retry = true;
     if (s_reconnect_timer) {
@@ -56,6 +59,7 @@ static void start_slow_retry(void) {
     ESP_LOGW(TAG, "Retrying the stored credentials every %d s", PROVISIONING_RETRY_MS / 1000);
 }
 
+// Aqui para as tentativas lentas e repõe o intervalo normal.
 static void stop_slow_retry(void) {
     s_slow_retry = false;
     if (s_reconnect_timer) {
@@ -64,6 +68,7 @@ static void stop_slow_retry(void) {
     }
 }
 
+// Carrega do sistema as definições da rede Wi-Fi.
 static void load_sta_config(wifi_config_t *cfg) {
     memset(cfg, 0, sizeof(*cfg));
     config_get_wifi_ssid((char *)cfg->sta.ssid, sizeof(cfg->sta.ssid));
@@ -74,6 +79,7 @@ static void load_sta_config(wifi_config_t *cfg) {
     cfg->sta.listen_interval = WIFI_LISTEN_INTERVAL;
 }
 
+// Aplica as definições guardadas ao Wi-Fi.
 static esp_err_t set_sta_config_from_config(void) {
     wifi_config_t cfg;
     load_sta_config(&cfg);
@@ -82,6 +88,7 @@ static esp_err_t set_sta_config_from_config(void) {
     return err;
 }
 
+// Verifica se as definições usadas pelo Wi-Fi continuam atualizadas.
 static bool driver_matches_config(void) {
     wifi_config_t current, wanted;
     if (esp_wifi_get_config(WIFI_IF_STA, &current) != ESP_OK) return false;
@@ -93,6 +100,7 @@ static bool driver_matches_config(void) {
     return same;
 }
 
+// Liga o Wi-Fi usando a rede guardada.
 static void apply_network_config(void) {
     stop_slow_retry();
     if (!config_has_valid_wifi()) {
@@ -127,12 +135,14 @@ static void apply_network_config(void) {
     ESP_LOGI(TAG, "Connecting with the configured network");
 }
 
+// Tenta ligar novamente à rede quando o temporizador termina.
 static void reconnect_timer_cb(TimerHandle_t timer) {
     (void)timer;
     if (s_retry_enabled || s_slow_retry) esp_wifi_connect();
 }
 
 
+// Aplica a nova rede quando as definições mudam.
 static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
     if (!config_has_valid_wifi()) return;              
@@ -142,6 +152,7 @@ static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void
     }
 }
 
+// Trata eventos do Wi-Fi e da obtenção do endereço IP.
 static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t event_id, void *event_data) {
     (void)arg;
     if (event_base == WIFI_EVENT) {
@@ -216,6 +227,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base, int32_t e
     }
 }
 
+// Prepara o Wi-Fi, os eventos e o temporizador de nova ligação.
 esp_err_t wifi_manager_init(void) {
     if (s_sta_netif != NULL) return ESP_OK;
 
@@ -241,6 +253,7 @@ esp_err_t wifi_manager_init(void) {
     return s_reconnect_timer ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
+// Inicia a ligação à rede configurada.
 esp_err_t wifi_manager_start(void) {
     if (!config_has_valid_network()) {
         enter_provisioning("No valid network configuration");
@@ -250,6 +263,7 @@ esp_err_t wifi_manager_start(void) {
     return ESP_OK;
 }
 
+// Indica se o dispositivo tem ligação à rede.
 bool wifi_manager_is_connected(void) {
     return s_is_connected;
 }

@@ -85,15 +85,18 @@ static const char *const SOURCE_NAMES[] = { "file", "ble", "telemetry", "rollbac
 ESP_EVENT_DEFINE_BASE(CONFIG_EVENT);
 
 
+// Envia um aviso de mudança nas definições.
 static void post_event(int32_t id) {
     esp_event_post(CONFIG_EVENT, id, NULL, 0, pdMS_TO_TICKS(100));
 }
 
+// Copia texto sem ultrapassar o espaço disponível.
 static void copy_string(char *dest, size_t dest_size, const char *src) {
     strncpy(dest, src, dest_size - 1);
     dest[dest_size - 1] = '\0';
 }
 
+// Guarda o resultado da última alteração às definições.
 static void set_last(config_source_t src, const char *result, const char *reason) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     s_last_src = src;
@@ -102,6 +105,7 @@ static void set_last(config_source_t src, const char *result, const char *reason
     xSemaphoreGive(s_cfg_mutex);
 }
 
+// Preenche as definições com os valores iniciais.
 static void load_defaults(app_config_t *c) {
     memset(c, 0, sizeof(*c));
     c->config_version = DEFAULT_CONFIG_VERSION;
@@ -122,6 +126,7 @@ static void load_defaults(app_config_t *c) {
 }
 
 
+// Verifica se o endereço usa um tipo de ligação aceite.
 static bool uri_scheme_ok(const char *uri) {
     static const char *const schemes[] = { "mqtt://", "ws://", "coap://", "coaps://" };
     for (size_t i = 0; i < sizeof(schemes) / sizeof(schemes[0]); i++) {
@@ -131,6 +136,7 @@ static bool uri_scheme_ok(const char *uri) {
     return false;
 }
 
+// Verifica se um valor inteiro está dentro dos limites.
 static const char *check_int(const cJSON *it, int min, int max, int *out) {
     if (!cJSON_IsNumber(it)) return "not a number";
     double d = it->valuedouble;
@@ -140,6 +146,7 @@ static const char *check_int(const cJSON *it, int min, int max, int *out) {
     return NULL;
 }
 
+// Verifica se um número está dentro dos limites.
 static const char *check_num(const cJSON *it, double min, double max, double *out) {
     if (!cJSON_IsNumber(it)) return "not a number";
     if (it->valuedouble < min || it->valuedouble > max) return "out of range";
@@ -147,6 +154,7 @@ static const char *check_num(const cJSON *it, double min, double max, double *ou
     return NULL;
 }
 
+// Verifica se um texto tem o formato e o tamanho esperados.
 static const char *check_str(const cJSON *it, size_t cap, bool allow_empty, const char **out) {
     if (!cJSON_IsString(it)) return "not a string";
     size_t len = strlen(it->valuestring);
@@ -157,6 +165,7 @@ static const char *check_str(const cJSON *it, size_t cap, bool allow_empty, cons
 }
 
 
+// Regista um erro no campo ou guarda a explicação para quem enviou os dados.
 static bool field_error(bool strict, const char *key, const char *err, char *why, size_t why_len) {
     if (strict) {
         if (why) snprintf(why, why_len, "%s: %s", key, err);
@@ -169,6 +178,7 @@ static bool field_error(bool strict, const char *key, const char *err, char *why
     return true;
 }
 
+// Lê e valida as definições da luz do ecrã.
 static bool apply_backlight(const cJSON *obj, backlight_config_t *b, bool strict, char *why, size_t why_len) {
     const cJSON *it;
     cJSON_ArrayForEach(it, obj) {
@@ -187,6 +197,7 @@ static bool apply_backlight(const cJSON *obj, backlight_config_t *b, bool strict
 }
 
 
+// Lê e valida as definições de energia.
 static bool apply_power(const cJSON *obj, power_config_t *p, bool strict, char *why, size_t why_len) {
     const cJSON *it;
     cJSON_ArrayForEach(it, obj) {
@@ -214,6 +225,7 @@ static bool apply_power(const cJSON *obj, power_config_t *p, bool strict, char *
 }
 
 
+// Lê e valida os campos recebidos para as definições.
 static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *why, size_t why_len) {
     const cJSON *it;
     cJSON_ArrayForEach(it, root) {
@@ -272,6 +284,7 @@ static bool apply_fields(const cJSON *root, app_config_t *c, bool strict, char *
     return true;
 }
 
+// Verifica se as definições de telemetria e CoAP combinam.
 static const char *check_consistency(const app_config_t *c) {
     if (strncmp(c->telemetry_uri, "coaps://", 8) == 0 &&
         (c->coap_psk_identity[0] == '\0' || c->coap_psk_key[0] == '\0')) {
@@ -280,6 +293,7 @@ static const char *check_consistency(const app_config_t *c) {
     return NULL;
 }
 
+// Verifica se as definições de rede mudaram.
 static bool network_differs(const app_config_t *a, const app_config_t *b) {
     return strcmp(a->wifi_ssid, b->wifi_ssid) != 0 ||
            strcmp(a->wifi_pass, b->wifi_pass) != 0 ||
@@ -288,6 +302,7 @@ static bool network_differs(const app_config_t *a, const app_config_t *b) {
            strcmp(a->coap_psk_key, b->coap_psk_key) != 0;
 }
 
+// Copia as definições de rede de uma configuração para outra.
 static void copy_network(app_config_t *dst, const app_config_t *src) {
     memcpy(dst->wifi_ssid, src->wifi_ssid, sizeof(dst->wifi_ssid));
     memcpy(dst->wifi_pass, src->wifi_pass, sizeof(dst->wifi_pass));
@@ -297,6 +312,7 @@ static void copy_network(app_config_t *dst, const app_config_t *src) {
 }
 
 
+// Acrescenta as definições de energia a um objeto JSON.
 static void add_power_json(cJSON *root, const power_config_t *p) {
     cJSON *pw = cJSON_AddObjectToObject(root, "power");
     if (!pw) return;
@@ -309,6 +325,7 @@ static void add_power_json(cJSON *root, const power_config_t *p) {
     cJSON_AddNumberToObject(pw, "ble_ma", p->ble_ma);
 }
 
+// Cria um JSON com todas as definições.
 static char *build_json(const app_config_t *c) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -337,6 +354,7 @@ static char *build_json(const app_config_t *c) {
     return json;
 }
 
+// Guarda o JSON num ficheiro através de um ficheiro temporário.
 static esp_err_t persist_json_to(char *json, const char *path, const char *tmp_path) {
     esp_err_t err;
     if (s_spi_mutex == NULL) {
@@ -366,6 +384,7 @@ static esp_err_t persist_json_to(char *json, const char *path, const char *tmp_p
     return err;
 }
 
+// Apaga um ficheiro enquanto o cartão está disponível.
 static void remove_file(const char *path) {
     if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(1000)) == pdTRUE) {
         unlink(path);
@@ -373,6 +392,7 @@ static void remove_file(const char *path) {
     }
 }
 
+// Lê todo o conteúdo de um ficheiro.
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return NULL;
@@ -393,6 +413,7 @@ static char *read_file(const char *path) {
     return buf;
 }
 
+// Guarda as novas definições e avisa o sistema da mudança.
 static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
                                   const char *result, const char *reason) {
     xSemaphoreTake(s_commit_mutex, portMAX_DELAY);
@@ -442,6 +463,7 @@ static esp_err_t commit_candidate(const app_config_t *cand, config_source_t src,
     return err;
 }
 
+// Valida e aplica um JSON recebido.
 static void handle_submit(char *json, config_source_t src) {
     char why[64] = "";
     cJSON *root = cJSON_Parse(json);
@@ -481,6 +503,7 @@ static void handle_submit(char *json, config_source_t src) {
     memset(&before, 0, sizeof(before));
 }
 
+// Termina o ensaio de rede e apaga a cópia anterior.
 static void finish_trial(void) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     s_trial_active = false;
@@ -488,6 +511,7 @@ static void finish_trial(void) {
     remove_file(CONFIG_BAK_PATH);
 }
 
+// Confirma o ensaio quando o servidor é alcançado.
 static void do_confirm(void) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     bool was_active = s_trial_active;
@@ -504,6 +528,7 @@ static void do_confirm(void) {
     post_event(CONFIG_EVENT_STATE);
 }
 
+// Repõe as definições de rede anteriores se o ensaio falhar.
 static void do_rollback(void) {
     ESP_LOGW(TAG, "Server not reached in %d s: rolling back the network config", NETWORK_TRIAL_MS / 1000);
 
@@ -539,6 +564,7 @@ static void do_rollback(void) {
     memset(&cand, 0, sizeof(cand));
 }
 
+// Volta a ler as definições quando o cartão é inserido.
 static void reload_from_sd(void) {
     if (s_spi_mutex != NULL || s_reload_spi == NULL) return;     
     ESP_LOGI(TAG, "microSD inserted after boot: reading %s", ECONODE_CONFIG_FILE_PATH);
@@ -548,6 +574,7 @@ static void reload_from_sd(void) {
     post_event(CONFIG_EVENT_CHANGED);
 }
 
+// Processa comandos e verifica se o ensaio de rede terminou.
 static void config_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -574,6 +601,7 @@ static void config_task(void *arg) {
 }
 
 
+// Guarda as definições atuais no cartão SD.
 esp_err_t config_save_to_sd(void) {
     if (xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
     char *json = build_json(&s_cfg);
@@ -581,6 +609,7 @@ esp_err_t config_save_to_sd(void) {
     return json ? persist_json_to(json, ECONODE_CONFIG_FILE_PATH, CONFIG_TMP_PATH) : ESP_ERR_NO_MEM;
 }
 
+// Prepara as definições, a fila de comandos e a tarefa de gestão.
 esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
     s_spi_mutex = spi_mutex;
     if (!s_cfg_mutex) s_cfg_mutex = xSemaphoreCreateMutex();
@@ -670,6 +699,7 @@ esp_err_t config_init(SemaphoreHandle_t spi_mutex) {
 }
 
 
+// Copia um texto das definições para o destino indicado.
 static esp_err_t get_string_field(char *dest, size_t max_len, const char *field) {
     if (!dest || max_len == 0) return ESP_ERR_INVALID_ARG;
     if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -678,10 +708,12 @@ static esp_err_t get_string_field(char *dest, size_t max_len, const char *field)
     return ESP_OK;
 }
 
+// Devolve a versão das definições.
 uint8_t config_get_version(void) {
     return s_cfg.config_version;
 }
 
+// Devolve o identificador do dispositivo.
 uint16_t config_get_node_id(void) {
     uint16_t id = DEFAULT_NODE_ID;
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -691,6 +723,7 @@ uint16_t config_get_node_id(void) {
     return id;
 }
 
+// Devolve o intervalo entre medições.
 uint32_t config_get_sampling_period(void) {
     uint32_t period = DEFAULT_SAMPLING_PERIOD;
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -700,13 +733,25 @@ uint32_t config_get_sampling_period(void) {
     return period;
 }
 
+// Devolve o endereço de telemetria.
 esp_err_t config_get_telemetry_uri(char *dest, size_t max_len)   { return get_string_field(dest, max_len, s_cfg.telemetry_uri); }
+
+// Devolve o tópico de telemetria.
 esp_err_t config_get_telemetry_topic(char *dest, size_t max_len) { return get_string_field(dest, max_len, s_cfg.telemetry_topic); }
+
+// Devolve a base do UUID usado pelo BLE.
 esp_err_t config_get_ble_uuid_base(char *dest, size_t max_len)   { return get_string_field(dest, max_len, s_cfg.ble_uuid_base); }
+
+// Devolve o nome da rede Wi-Fi.
 esp_err_t config_get_wifi_ssid(char *dest, size_t max_len)       { return get_string_field(dest, max_len, s_cfg.wifi_ssid); }
+
+// Devolve a palavra-passe da rede Wi-Fi.
 esp_err_t config_get_wifi_pass(char *dest, size_t max_len)       { return get_string_field(dest, max_len, s_cfg.wifi_pass); }
+
+// Devolve o servidor de hora.
 esp_err_t config_get_ntp_server(char *dest, size_t max_len)      { return get_string_field(dest, max_len, s_cfg.ntp_server); }
 
+// Devolve os dados de acesso do CoAP seguro.
 esp_err_t config_get_coap_psk(char *identity, size_t identity_len, char *key, size_t key_len) {
     if (!identity || !key || identity_len == 0 || key_len == 0) return ESP_ERR_INVALID_ARG;
     if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -716,6 +761,7 @@ esp_err_t config_get_coap_psk(char *identity, size_t identity_len, char *key, si
     return ESP_OK;
 }
 
+// Indica se há um nome de rede Wi-Fi definido.
 bool config_has_valid_wifi(void) {
     bool valid = false;
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -725,6 +771,7 @@ bool config_has_valid_wifi(void) {
     return valid;
 }
 
+// Indica se as definições de rede estão completas.
 bool config_has_valid_network(void) {
     bool valid = false;
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -735,6 +782,7 @@ bool config_has_valid_network(void) {
     return valid;
 }
 
+// Devolve as definições da luz do ecrã.
 void config_get_backlight(backlight_config_t *out) {
     if (!out) return;
     *out = (backlight_config_t){ DEFAULT_BACKLIGHT_PERIOD_MS, DEFAULT_BACKLIGHT_MIN_DUTY_PCT,
@@ -746,6 +794,7 @@ void config_get_backlight(backlight_config_t *out) {
     }
 }
 
+// Devolve as definições de energia.
 void config_get_power(power_config_t *out) {
     if (!out) return;
     if (s_cfg_mutex && xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
@@ -758,6 +807,7 @@ void config_get_power(power_config_t *out) {
     }
 }
 
+// Cria um JSON com as definições atuais, sem incluir palavras-passe.
 char *config_build_echo(void) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -804,12 +854,14 @@ char *config_build_echo(void) {
 }
 
 
+// Copia as definições atuais para uma estrutura.
 static void current_copy(app_config_t *out) {
     xSemaphoreTake(s_cfg_mutex, portMAX_DELAY);
     *out = s_cfg;
     xSemaphoreGive(s_cfg_mutex);
 }
 
+// Altera o intervalo entre medições.
 esp_err_t config_set_sampling_period(uint32_t period_sec) {
     if (period_sec < 1 || period_sec > 3600) return ESP_ERR_INVALID_ARG;
     app_config_t cand;
@@ -820,14 +872,17 @@ esp_err_t config_set_sampling_period(uint32_t period_sec) {
     return err;
 }
 
+// Guarda o nome e a palavra-passe da rede Wi-Fi.
 esp_err_t config_set_wifi(const char *ssid, const char *pass) {
     return config_set_network(ssid, pass, NULL);
 }
 
+// Indica se o endereço de telemetria usa um tipo de ligação aceite.
 bool config_uri_is_supported(const char *uri) {
     return uri != NULL && strlen(uri) < sizeof(s_cfg.telemetry_uri) && uri_scheme_ok(uri);
 }
 
+// Guarda as definições da rede e, se indicado, o endereço de telemetria.
 esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri) {
     if (!ssid || !pass) return ESP_ERR_INVALID_ARG;
     size_t ssid_len = strlen(ssid);
@@ -848,6 +903,7 @@ esp_err_t config_set_network(const char *ssid, const char *pass, const char *uri
     return err;
 }
 
+// Coloca um JSON na fila para ser validado e aplicado.
 esp_err_t config_submit_json(const char *json, size_t len, config_source_t src) {
     if (json == NULL || len == 0 || len > SUBMIT_MAX_LEN || s_cmd_queue == NULL) return ESP_ERR_INVALID_ARG;
     config_cmd_t cmd = { .type = CMD_SUBMIT, .src = src, .json = malloc(len + 1) };
@@ -862,12 +918,14 @@ esp_err_t config_submit_json(const char *json, size_t len, config_source_t src) 
     return ESP_OK;
 }
 
+// Avisa a tarefa de configuração de que a ligação foi confirmada.
 void config_network_confirmed(void) {
     if (s_cmd_queue == NULL) return;
     config_cmd_t cmd = { .type = CMD_CONFIRM };
     xQueueSend(s_cmd_queue, &cmd, 0);
 }
 
+// Avisa a tarefa de configuração de que o cartão SD está disponível.
 void config_sd_available(SemaphoreHandle_t spi_mutex) {
     if (s_spi_mutex != NULL || !s_cmd_queue || !spi_mutex) return;
     s_reload_spi = spi_mutex;

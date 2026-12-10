@@ -8,6 +8,7 @@
 #define SAMPLE_FLAG_TIME_VALID      (1u << 1)   
 
 
+// Guarda os valores, a hora e o estado de uma medição do sensor.
 typedef struct {
     int64_t  uptime_ms;         
     int64_t  utc_ms;            

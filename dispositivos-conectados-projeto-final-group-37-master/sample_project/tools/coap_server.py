@@ -1,27 +1,26 @@
 """
-CoAP test server for EcoNode (RF12, RF14, RF15, RF5' over CoAP).
+Servidor de teste CoAP para o EcoNode.
 
   coap://   UDP 5683, standard library only
   coaps://  UDP 5684, DTLS 1.2 with a pre-shared key (needs: pip install python-mbedtls,
             which has Windows wheels only for Python 3.11 and 3.12)
 
-Answers every confirmable POST to /econode/1036/data and /econode/1036/config/state with an ACK
-carrying 2.04 Changed (piggybacked response, RFC 7252 section 5.2.1). That ACK is what makes the
-board mark the record as delivered and move the cursor on the SD card.
-A CON retransmitted by the board (same Message ID, because our ACK was lost) gets the same ACK
-again without being counted twice (RFC 7252 section 4.5).
+Responde aos pedidos POST confirmáveis em /econode/1036/data e /econode/1036/config/state com
+ACK 2.04 Changed. Assim, a placa marca o registo como enviado e avança a posição no cartão SD.
+Se a placa repetir um pedido porque perdeu o ACK, o servidor envia a mesma resposta sem contar
+o registo outra vez.
 
     python coap_server.py                                   coap:// only
     python coap_server.py --key <PSK>                       coap:// and coaps://
     python coap_server.py --key <PSK> --identity econode-1036 --port 5683 --sport 5684
 
-Board config.json:
-    "telemetry_uri": "coap://<laptop IP>"   or   "coaps://<laptop IP>"
+Exemplo de definições da placa em config.json:
+    "telemetry_uri": "coap://<IP do portátil>"   or   "coaps://<IP do portátil>"
     "coap_psk_identity": "econode-1036",  "coap_psk_key": "<same PSK as --key>"
-Windows firewall (PowerShell as administrator):
+Regra de firewall do Windows (PowerShell como administrador):
     New-NetFirewallRule -DisplayName "EcoNode CoAP 5683"  -Direction Inbound -Protocol UDP -LocalPort 5683 -Action Allow -Profile Private
     New-NetFirewallRule -DisplayName "EcoNode CoAPS 5684" -Direction Inbound -Protocol UDP -LocalPort 5684 -Action Allow -Profile Private
-Remove them after testing:
+Remova as regras no fim dos testes:
     Remove-NetFirewallRule -DisplayName "EcoNode CoAP 5683","EcoNode CoAPS 5684"
 """
 import argparse
@@ -33,9 +32,9 @@ from collections import OrderedDict
 
 CON, NON, ACK, RST = 0, 1, 2, 3
 POST = 0x02
-CHANGED = 0x44          # 2.04
-BAD_REQUEST = 0x80      # 4.00
-NOT_FOUND = 0x84        # 4.04
+CHANGED = 0x44          # Resposta 2.04.
+BAD_REQUEST = 0x80      # Resposta 4.00.
+NOT_FOUND = 0x84        # Resposta 4.04.
 URI_PATH = 11
 NODE = "1036"
 DATA_PATH = ["econode", NODE, "data"]
@@ -43,7 +42,7 @@ STATE_PATH = ["econode", NODE, "config", "state"]
 
 
 def parse(datagram):
-    """Returns (type, code, mid, token, uri_path, payload) or None if malformed."""
+    """Lê uma mensagem e devolve os seus campos, ou None se estiver mal formada."""
     try:
         if len(datagram) < 4 or datagram[0] >> 6 != 1:
             return None
@@ -77,20 +76,24 @@ def parse(datagram):
 
 
 def ack(mid, token, code):
+    """Monta uma resposta ACK."""
     return bytes([0x40 | (ACK << 4) | len(token), code]) + mid.to_bytes(2, "big") + token
 
 def rst(mid):
+    """Monta uma resposta RST."""
     return bytes([0x40 | (RST << 4), 0]) + mid.to_bytes(2, "big")
 
 class Handler:
 
     def __init__(self, tag):
+        """Prepara o estado usado para tratar os pedidos."""
         self.tag = tag
         self.recent = OrderedDict()     
         self.last_seq = None
         self.lock = threading.Lock()
 
     def process(self, datagram, addr):
+        """Trata um pedido e devolve a resposta, se for preciso."""
         msg = parse(datagram)
         if msg is None:
             return None
@@ -101,7 +104,7 @@ class Handler:
                 return self.recent[(addr, mid)]
 
             now = time.strftime('%H:%M:%S')
-            if code == 0:                       
+            if code == 0:                       # Trata um ping CoAP.
                 if mtype == CON:
                     print(f"{now} {self.tag} ping from {addr[0]} -> RST")
                     return rst(mid)
@@ -140,6 +143,7 @@ class Handler:
 
 
 def serve_coap(port):
+    """Abre o servidor CoAP e responde aos pedidos recebidos."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("0.0.0.0", port))
     sock.settimeout(1.0)        
@@ -160,9 +164,11 @@ def serve_coap(port):
 # ----------------------------------------- coaps:// --------------------------------------------
 
 def serve_coaps(port, identity, key):
-    """DTLS server on ONE UDP socket: each client (IP:port) has its own mbedtls state machine.
-    (The socket API of python-mbedtls opens a second socket on the same port per client, which
-    does not work on Windows: the datagrams can land on the wrong socket.)"""
+    """Abre o servidor CoAPS e mantém uma sessão DTLS por cliente no mesmo socket UDP.
+
+    Usar um socket por cliente não funciona bem no Windows, porque os datagramas podem
+    chegar ao socket errado.
+    """
     try:
         from mbedtls import tls
         from mbedtls.exceptions import TLSError
@@ -182,11 +188,13 @@ def serve_coaps(port, identity, key):
     print(f"coaps:// on udp/{port} (DTLS-PSK, identity '{identity}')")
 
     def new_session(addr):
+        """Cria uma sessão DTLS para o cliente."""
         buf = ctx.wrap_buffers()
         buf.setcookieparam(f"{addr[0]}:{addr[1]}".encode()) 
         return {"buf": buf, "up": False, "seen": time.time()}
 
     def flush(buf, addr):
+        """Envia os dados DTLS que estão prontos."""
         while True:
             out = buf.peek_outgoing(4096)
             if not out:
@@ -195,6 +203,7 @@ def serve_coaps(port, identity, key):
             buf.consume_outgoing(len(out))
 
     def log(addr, text):
+        """Mostra uma mensagem com o endereço do cliente."""
         print(f"{time.strftime('%H:%M:%S')} [coaps] {addr[0]}:{addr[1]} {text}")
 
     while True:
@@ -254,6 +263,7 @@ def serve_coaps(port, identity, key):
 
 
 def main():
+    """Lê as opções e inicia os servidores pedidos."""
     ap = argparse.ArgumentParser(description="EcoNode CoAP/CoAPS test server")
     ap.add_argument("--port", type=int, default=5683, help="coap:// port (default 5683)")
     ap.add_argument("--sport", type=int, default=5684, help="coaps:// port (default 5684)")

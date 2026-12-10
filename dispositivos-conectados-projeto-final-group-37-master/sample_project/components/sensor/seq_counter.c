@@ -12,6 +12,7 @@ static uint32_t s_next_seq = 0;
 static uint32_t s_reserved_until = 0;
 
 
+// Reserva no NVS espaço para guardar os próximos números.
 static esp_err_t reserve_block(void) {
     nvs_handle_t nvs;
     esp_err_t err = nvs_open(SEQ_NVS_NAMESPACE, NVS_READWRITE, &nvs);
@@ -23,7 +24,7 @@ static esp_err_t reserve_block(void) {
     if (err == ESP_OK) s_reserved_until = new_end;
     return err;
 }
-
+/*Reserva um bloco de números de sequência no NVS*/
 esp_err_t seq_counter_init(uint32_t *first_seq) {
     nvs_handle_t nvs;
     esp_err_t err = nvs_open(SEQ_NVS_NAMESPACE, NVS_READWRITE, &nvs);
@@ -40,6 +41,7 @@ esp_err_t seq_counter_init(uint32_t *first_seq) {
     return err;
 }
 
+// Devolve o próximo número e reserva mais espaço quando necessário.
 uint32_t seq_counter_next(void) {
     if (s_next_seq >= s_reserved_until && reserve_block() != ESP_OK) {
         ESP_LOGE(TAG, "NVS reserve failed: numbering continues, persistence at risk");

@@ -77,11 +77,13 @@ static const uint8_t font5x7[][5] = {
     {0x40,0x40,0x40,0x40,0x40},{0x00,0x01,0x02,0x04,0x00}
 };
 
+// Guarda o bloqueio usado para partilhar o SPI.
 void display_set_spi_mutex(SemaphoreHandle_t mutex) {
     s_spi_mutex = mutex;
 }
 
 
+// Envia um comando para o ecrã.
 static void lcd_cmd(uint8_t cmd) {
     gpio_set_level(PIN_DC, 0);
     spi_transaction_t t = {
@@ -92,6 +94,7 @@ static void lcd_cmd(uint8_t cmd) {
     if (err != ESP_OK) ESP_LOGE(TAG, "LCD cmd/data failed: %s", esp_err_to_name(err));
 }
 
+// Envia dados para o ecrã.
 static void lcd_data(const uint8_t *data, int len) {
     if (len <= 0) return;
     gpio_set_level(PIN_DC, 1);
@@ -103,6 +106,7 @@ static void lcd_data(const uint8_t *data, int len) {
     if (err != ESP_OK) ESP_LOGE(TAG, "LCD cmd/data failed: %s", esp_err_to_name(err));
 }
 
+// Define a área do ecrã que vai receber dados.
 static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
     uint8_t caset[4] = {0, (uint8_t)(x0 + COL_OFFSET), 0, (uint8_t)(x1 + COL_OFFSET)};
     uint8_t raset[4] = {0, (uint8_t)(y0 + ROW_OFFSET), 0, (uint8_t)(y1 + ROW_OFFSET)};
@@ -112,6 +116,7 @@ static void lcd_set_window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1) {
 }
 
 
+// Envia as linhas indicadas da tabela para o ecrã.
 static bool lcd_flush_rows(int y0, int y1) {
     if (y0 < 0) {
         y0 = 0;
@@ -144,16 +149,19 @@ static bool lcd_flush_rows(int y0, int y1) {
     return true;
 }
 
+// Envia todo a tabela para o ecrã.
 static void lcd_flush(void) {
     lcd_flush_rows(0, LCD_HEIGHT - 1);
 }
 
 
+// Desenha um ponto na tabela do ecrã.
 static void draw_pixel(int x, int y, uint16_t color) {
     if (x < 0 || x >= LCD_WIDTH || y < 0 || y >= LCD_HEIGHT) return;
     s_framebuffer[y * LCD_WIDTH + x] = (color >> 8) | (color << 8);
 }
 
+// Preenche uma área com a cor indicada.
 static void fill_rect(int x, int y, int w, int h, uint16_t color) {
     for (int j = y; j < y + h; j++) {
         for (int i = x; i < x + w; i++) {
@@ -163,6 +171,7 @@ static void fill_rect(int x, int y, int w, int h, uint16_t color) {
 }
 
 
+// Desenha uma letra ou símbolo.
 static void draw_char(int x, int y, char c, uint16_t color, uint8_t scale) {
     c = toupper((unsigned char)c);
     if (c < 32 || c > 90) c = ' ';
@@ -182,6 +191,7 @@ static void draw_char(int x, int y, char c, uint16_t color, uint8_t scale) {
     }
 }
 
+// Desenha várias letras seguidas.
 static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t scale) {
     while (*str) {
         draw_char(x, y, *str, color, scale);
@@ -190,11 +200,13 @@ static void draw_string(int x, int y, const char *str, uint16_t color, uint8_t s
     }
 }
 
+// Apaga a área principal do ecrã.
 static void clear_content(void) {
     fill_rect(0, CONTENT_Y0, LCD_WIDTH, LCD_HEIGHT - CONTENT_Y0, COLOR_BLACK);
 }
 
 
+// Prepara o ecrã e atualiza a tabela completo.
 static void lcd_refresh(void) {
     if (s_spi_mutex && xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(SPI_WAIT_MS)) != pdTRUE) return;
     lcd_cmd(0x11);                                  
@@ -213,6 +225,7 @@ static void lcd_refresh(void) {
 }
 
 
+// Prepara o ecrã e o barramento SPI.
 esp_err_t display_init(void) {
     gpio_config_t io_conf = {
         .pin_bit_mask = (1ULL << PIN_DC) | (1ULL << PIN_RST),
@@ -253,6 +266,7 @@ esp_err_t display_init(void) {
     return ESP_OK;
 }
 
+// Mostra o identificador e os dados iniciais do dispositivo.
 void display_show_boot_screen(uint16_t node_id, const char *topic_base, const char *uuid_base) {
     fill_rect(0, 0, LCD_WIDTH, LCD_HEIGHT, COLOR_BLACK);
 
@@ -282,6 +296,7 @@ void display_show_boot_screen(uint16_t node_id, const char *topic_base, const ch
 }
 
 
+// Atualiza a barra de estado da rede, BLE e cartão SD.
 static void display_update_status(const char *net, const char *ble, const char *sd, bool sd_bad) {
     fill_rect(0, 0, LCD_WIDTH, 14, COLOR_BAR_BG);
 
@@ -298,6 +313,7 @@ static void display_update_status(const char *net, const char *ble, const char *
 }
 
 
+// Desenha os títulos e as linhas da tabela de medições.
 static void draw_table(void) {
     clear_content();
     draw_string(4, TABLE_HEADER_Y, "SENSOR", COLOR_WHITE, 1);
@@ -316,6 +332,7 @@ static void draw_table(void) {
 }
 
 
+// Atualiza uma célula se o texto apresentado tiver mudado.
 static void update_cell(int y, const char *text, uint16_t color, char *shown, size_t shown_len) {
     if (strcmp(text, shown) == 0) return;
     fill_rect(TABLE_COL_X + 1, y, LCD_WIDTH - TABLE_COL_X - 1, ROW_H, COLOR_BLACK);
@@ -327,6 +344,7 @@ static void update_cell(int y, const char *text, uint16_t color, char *shown, si
     }
 }
 
+// Mostra a temperatura e a humidade da medição.
 static void values_show(const sensor_sample_t *sample) {
     char t[24], h[24];
     uint16_t color = COLOR_YELLOW;
@@ -346,6 +364,7 @@ static void values_show(const sensor_sample_t *sample) {
     update_cell(ROW_HUMD_Y, h, color, s_shown_hum, sizeof(s_shown_hum));
 }
 
+// Mostra quantas medições estão por enviar.
 static void show_pending(void) {
     char p[24];
     uint16_t color = COLOR_YELLOW;
@@ -358,6 +377,7 @@ static void show_pending(void) {
     update_cell(ROW_PEND_Y, p, color, s_shown_pending, sizeof(s_shown_pending));
 }
 
+// Mostra o nível da bateria.
 static void show_battery(void) {
     char b[24];
     uint8_t level = power_source_get_level();
@@ -366,6 +386,7 @@ static void show_battery(void) {
                 s_shown_batt, sizeof(s_shown_batt));
 }
 
+// Mostra o código necessário para ligar por BLE.
 static bool show_passkey(uint32_t passkey) {
     char code[8];
     snprintf(code, sizeof(code), "%06lu", (unsigned long)passkey);
@@ -376,6 +397,7 @@ static bool show_passkey(uint32_t passkey) {
     return lcd_flush_rows(CONTENT_Y0, CONTENT_Y1);
 }
 
+// Atualiza o ecrã quando chegam medições ou mudam os estados.
 static void display_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     const uint32_t mask = SYS_STATUS_WIFI_UP | SYS_STATUS_SERVER_UP |
@@ -437,6 +459,7 @@ static void display_task(void *arg) {
     }
 }
 
+// Prepara as filas e inicia a tarefa que atualiza o ecrã.
 esp_err_t display_start(QueueHandle_t sample_queue) {
     if (sample_queue == NULL) return ESP_ERR_INVALID_ARG;
     s_sample_queue = sample_queue;

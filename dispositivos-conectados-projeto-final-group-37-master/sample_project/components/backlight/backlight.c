@@ -43,6 +43,7 @@ static int s_button_gpio = -1;
 static volatile bool s_button_pressed = false;
 static volatile bool s_sample_wake = false;
 
+// Prepara a calibração usada para ler o potenciómetro.
 static void calibration_init(adc_unit_t unit) {
 #if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
     adc_cali_curve_fitting_config_t cali_cfg = {
@@ -60,6 +61,7 @@ static void calibration_init(adc_unit_t unit) {
     ESP_LOGW(TAG, "ADC calibration scheme unavailable: using basic linear calibration");
 }
 
+// Lê várias vezes o potenciómetro e devolve a tensão média.
 static esp_err_t read_pot_mv(uint32_t full_scale_mv, int *out_mv) {
     int raw_sum = 0;
     for (int n = 0; n < POT_SAMPLES_PER_READ; n++) {
@@ -77,11 +79,13 @@ static esp_err_t read_pot_mv(uint32_t full_scale_mv, int *out_mv) {
     return ESP_OK;
 }
 
+// Calcula o brilho mínimo definido na configuração.
 static uint32_t duty_min_of(const backlight_config_t *cfg) {
     uint32_t duty_min = (BACKLIGHT_DUTY_MAX * cfg->min_duty_pct) / 100u;
     return (duty_min > BACKLIGHT_DUTY_TOP) ? BACKLIGHT_DUTY_TOP : duty_min;
 }
 
+// Converte a tensão do potenciómetro no nível de brilho.
 static uint32_t duty_from_mv(int mv, const backlight_config_t *cfg) {
     int lo = POT_DEADBAND_MV;
     int hi = (int)cfg->pot_full_scale_mv - POT_DEADBAND_MV;
@@ -92,11 +96,13 @@ static uint32_t duty_from_mv(int mv, const backlight_config_t *cfg) {
                                  / (uint32_t)(hi - lo));
 }
 
+// Aplica o nível de brilho ao ecrã.
 static void apply_duty(uint32_t duty) {
     ledc_set_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, duty);
     ledc_update_duty(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL);
 }
 
+// Avisa a tarefa quando o botão é premido.
 static void button_isr(void *arg) {
     (void)arg;
     gpio_intr_disable(s_button_gpio);
@@ -106,6 +112,7 @@ static void button_isr(void *arg) {
     portYIELD_FROM_ISR(higher);
 }
 
+// Espera que o botão seja largado antes de voltar a ativá-lo.
 static void rearm_button(void) {
     while (gpio_get_level(s_button_gpio) == 0) {
         vTaskDelay(pdMS_TO_TICKS(BUTTON_RELEASE_POLL_MS));
@@ -113,16 +120,19 @@ static void rearm_button(void) {
     gpio_intr_enable(s_button_gpio);
 }
 
+// Avisa a tarefa de que chegou uma nova medição para mostrar.
 void backlight_wake(void) {
     s_sample_wake = true;
     if (s_task) xTaskNotifyGive(s_task);
 }
 
+// Mantém o brilho normal até ao tempo indicado.
 static void hold_bright(TickType_t now, uint32_t secs, TickType_t *until) {
     TickType_t t = now + pdMS_TO_TICKS(secs * 1000u);
     if ((int32_t)(t - *until) > 0) *until = t;
 }
 
+// Ajusta o brilho com base no potenciómetro e na atividade do dispositivo.
 static void backlight_task(void *arg) {
     (void)arg;
     int last_applied_mv = -1;
@@ -176,7 +186,7 @@ static void backlight_task(void *arg) {
                 filtered_mv = mv;
                 ESP_LOGI(TAG, "Potentiometer back");
             } else if (mv >= POT_ABSENT_MV) {
-                low_reads = 0;                     /* contact glitch is over */
+                low_reads = 0;                     
             }
             if (mv >= POT_ABSENT_MV) last_good_mv = mv;
         }
@@ -217,6 +227,7 @@ static void backlight_task(void *arg) {
     }
 }
 
+// Prepara o botão para repor o brilho normal.
 static esp_err_t button_init(int button_gpio) {
     s_button_gpio = button_gpio;
     gpio_config_t io = {
@@ -236,6 +247,7 @@ static esp_err_t button_init(int button_gpio) {
     return err;
 }
 
+// Prepara o potenciómetro, o controlo do brilho e o botão.
 esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
     adc_unit_t unit;
     esp_err_t err = adc_oneshot_io_to_channel(pot_gpio, &unit, &s_adc_channel);
@@ -283,6 +295,7 @@ esp_err_t backlight_init(int pot_gpio, int lit_gpio, int button_gpio) {
     return ESP_OK;
 }
 
+// Inicia a tarefa que controla o brilho do ecrã.
 esp_err_t backlight_start_task(void) {
     return (xTaskCreate(backlight_task, "backlight_task", 3072, NULL, 2, &s_task) == pdPASS) ? ESP_OK : ESP_FAIL;
 }

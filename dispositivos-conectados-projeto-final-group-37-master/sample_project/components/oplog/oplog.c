@@ -12,6 +12,7 @@ static size_t s_recent_head = 0;
 static size_t s_recent_count = 0;
 static SemaphoreHandle_t s_listener = NULL;
 
+// Prepara a fila onde os registos serão enviados.
 esp_err_t oplog_init(QueueHandle_t log_queue) {
     if (log_queue == NULL) return ESP_ERR_INVALID_ARG;
     s_log_queue = log_queue;
@@ -19,6 +20,7 @@ esp_err_t oplog_init(QueueHandle_t log_queue) {
     return (s_recent_mutex != NULL) ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
+// Cria um registo e guarda-o na fila e na lista recente.
 void oplog_log(oplog_level_t level, oplog_code_t code, const char *msg) {
     if (s_log_queue == NULL || msg == NULL) return;
 
@@ -49,6 +51,7 @@ void oplog_log(oplog_level_t level, oplog_code_t code, const char *msg) {
     }
 }
 
+// Copia para o destino os registos mais recentes guardados na RAM.
 size_t oplog_get_recent(oplog_entry_t *out, size_t max) {
     if (out == NULL || s_recent_mutex == NULL) return 0;
     if (xSemaphoreTake(s_recent_mutex, pdMS_TO_TICKS(50)) != pdTRUE) return 0;
@@ -60,6 +63,7 @@ size_t oplog_get_recent(oplog_entry_t *out, size_t max) {
     return n;
 }
 
+// Define o semáforo avisado quando chega um novo registo.
 void oplog_set_listener(SemaphoreHandle_t semaphore) {
     s_listener = semaphore;
 }

@@ -21,13 +21,14 @@ static int64_t s_last_us = 0;
 static bool s_low_logged = false;
 static bool s_empty_logged = false;
 
-/* Bateria virtual cheia até start_pct */
+// Reinicia a carga da bateria simulada e os avisos de nível.
 static void reset_battery_locked(void) {
     s_remaining_mah = (double)s_cfg.capacity_mah * s_cfg.start_pct / 100.0;
     s_last_us = esp_timer_get_time();
     s_low_logged = s_empty_logged = false;
 }
 
+// Regista o modo de alimentação e as definições da bateria.
 static void log_mode(void) {
     char msg[80];
     if (s_cfg.simulated) {
@@ -43,7 +44,7 @@ static void log_mode(void) {
     oplog_log(OPLOG_LEVEL_INFO, OPLOG_POWER_MODE, msg);
 }
 
-/* Muda de modo, capacidade ou carga inicial -> a bateria virtual recomeça */
+// Atualiza as definições e reinicia a carga se o modo mudou.
 static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
     power_config_t next;
@@ -61,6 +62,7 @@ static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void
     if (restart || currents) log_mode();
 }
 
+// Carrega as definições de energia e escuta futuras alterações.
 esp_err_t power_source_init(void) {
     config_get_power(&s_cfg);
     taskENTER_CRITICAL(&s_lock);
@@ -70,6 +72,7 @@ esp_err_t power_source_init(void) {
     return esp_event_handler_register(CONFIG_EVENT, CONFIG_EVENT_CHANGED, on_config_changed, NULL);
 }
 
+// Devolve o nível da bateria ou da alimentação USB.
 uint8_t power_source_get_level(void) {
     bool log_low = false, log_empty = false;
     uint8_t level = 100;
@@ -102,6 +105,7 @@ uint8_t power_source_get_level(void) {
     return level;
 }
 
+// Devolve o nome da fonte de energia atual.
 const char *power_source_name(void) {
     return s_cfg.simulated ? "simulated" : "usb";
 }

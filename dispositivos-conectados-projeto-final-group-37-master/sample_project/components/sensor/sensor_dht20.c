@@ -28,6 +28,7 @@ static TaskHandle_t s_task_handle = NULL;
 static i2c_master_bus_handle_t s_bus_handle = NULL;   
 static bool s_had_error = false;                      
 
+// Calcula o valor usado para verificar se os dados recebidos estão corretos.
 static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     uint8_t crc = 0xFF;
     for (size_t i = 0; i < len; i++) {
@@ -39,6 +40,7 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len) {
     return crc;
 }
 
+// Lê e grava novamente os dados de um registo do sensor.
 static esp_err_t dht20_reset_register(uint8_t reg) {
     uint8_t cmd[3] = {reg, 0x00, 0x00};
     uint8_t rx[3] = {0};
@@ -52,7 +54,7 @@ static esp_err_t dht20_reset_register(uint8_t reg) {
     return i2c_master_transmit(s_dht20_handle, wr, sizeof(wr), DHT20_I2C_TIMEOUT_MS);
 }
 
-
+// Verifica se o sensor está pronto e prepara os registos, se necessário.
 static esp_err_t dht20_check_and_init(void) {
     uint8_t status = 0;
     esp_err_t err = i2c_master_receive(s_dht20_handle, &status, 1, DHT20_I2C_TIMEOUT_MS);
@@ -69,6 +71,7 @@ static esp_err_t dht20_check_and_init(void) {
     return ESP_OK;
 }
 
+// Pede uma medição ao sensor e converte os valores recebidos.
 static esp_err_t dht20_measure(float *temp, float *hum) {
     const uint8_t trigger[3] = {0xAC, 0x33, 0x00};
     vTaskDelay(pdMS_TO_TICKS(10));
@@ -90,10 +93,12 @@ static esp_err_t dht20_measure(float *temp, float *hum) {
     return ESP_OK;
 }
 
+// Devolve o tempo de espera entre medições definido na configuração.
 static TickType_t sampling_period_ticks(void) {
     return pdMS_TO_TICKS(config_get_sampling_period() * 1000u);   
 }
 
+// Avisa a tarefa do sensor quando a configuração muda.
 static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
     if (s_task_handle) {
@@ -101,6 +106,7 @@ static void on_config_changed(void *arg, esp_event_base_t base, int32_t id, void
     }
 }
 
+// Marca o sensor como avariado e regista o erro.
 static void mark_sensor_error(const char *why) {
     if (!s_had_error) {
         s_had_error = true;
@@ -110,6 +116,7 @@ static void mark_sensor_error(const char *why) {
 }
 
 
+// Verifica se o sensor responde e limpa o erro quando volta a funcionar.
 static void sensor_health_check(void) {
     esp_err_t err = i2c_master_probe(s_bus_handle, DHT20_I2C_ADDR, DHT20_PROBE_TIMEOUT_MS);
     if (err != ESP_OK) {
@@ -123,6 +130,7 @@ static void sensor_health_check(void) {
     }
 }
 
+// Espera pela próxima medição e verifica periodicamente o estado do sensor.
 static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample) {
     TickType_t next_check = xTaskGetTickCount() + pdMS_TO_TICKS(DHT20_HEALTH_CHECK_MS);
     for (;;) {
@@ -146,6 +154,7 @@ static void wait_for_next_sample(TickType_t *next_sample, TickType_t last_sample
     }
 }
 
+// Lê o sensor, guarda a hora e o número da medição e envia os dados.
 static void sensor_task(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(DHT20_POWER_ON_DELAY_MS));
@@ -213,6 +222,7 @@ static void sensor_task(void *arg) {
     }
 }
 
+// Cria a ligação I2C e verifica se o sensor está pronto.
 esp_err_t dht20_init(int sda_pin, int scl_pin) {
     i2c_master_bus_config_t bus_cfg = {
         .clk_source = I2C_CLK_SRC_DEFAULT,
@@ -241,6 +251,7 @@ esp_err_t dht20_init(int sda_pin, int scl_pin) {
     return ESP_OK;
 }
 
+// Prepara o contador e inicia a tarefa que faz as medições.
 esp_err_t dht20_start_task(MessageBufferHandle_t msg_buffer) {
     if (msg_buffer == NULL) return ESP_ERR_INVALID_ARG;
     s_msg_buffer = msg_buffer;

@@ -75,10 +75,12 @@ static coap_resource_t *s_res_data = NULL;
 static char s_live_json[LIVE_MAX_LEN] = "";
 static size_t s_live_len = 0;
 
+// Verifica se o endereço usa CoAP ou CoAPS.
 static bool coap_handles(const char *uri) {
     return uri && (strncmp(uri, "coap://", 7) == 0 || strncmp(uri, "coaps://", 8) == 0);
 }
 
+// Lê o servidor e a porta a partir do endereço.
 static bool parse_uri(const char *uri) {
     s_secure = (strncmp(uri, "coaps://", 8) == 0);
     const char *p = uri + (s_secure ? 8 : 7);
@@ -95,12 +97,14 @@ static bool parse_uri(const char *uri) {
     return true;
 }
 
+// Converte o identificador da mensagem recebido no token.
 static int token_to_id(coap_bin_const_t token) {
     if (token.length != 4) return -1;
     return (int)(((uint32_t)token.s[0] << 24) | ((uint32_t)token.s[1] << 16) |
                  ((uint32_t)token.s[2] << 8) | (uint32_t)token.s[3]);
 }
 
+// Marca o servidor como indisponível e define quando tentar de novo.
 static void mark_unreachable(void) {
     s_retry_at_us = esp_timer_get_time() + (int64_t)RETRY_AFTER_MS * 1000;
     if (s_reachable) {
@@ -109,6 +113,7 @@ static void mark_unreachable(void) {
     }
 }
 
+// Trata a resposta do servidor a uma mensagem enviada.
 static coap_response_t on_response(coap_session_t *session, const coap_pdu_t *sent,
                                    const coap_pdu_t *received, const coap_mid_t mid) {
     (void)sent; (void)mid;
@@ -130,6 +135,7 @@ static coap_response_t on_response(coap_session_t *session, const coap_pdu_t *se
     return COAP_RESPONSE_OK;
 }
 
+// Marca o servidor como disponível após uma resposta ao teste.
 static void probe_answered(void) {
     s_probe_mid = COAP_INVALID_MID;
     if (!s_reachable) {
@@ -138,11 +144,13 @@ static void probe_answered(void) {
     }
 }
 
+// Trata a resposta ao teste de ligação CoAP.
 static void on_pong(coap_session_t *session, const coap_pdu_t *received, const coap_mid_t mid) {
     (void)received;
     if (session == s_session && s_probe_mid != COAP_INVALID_MID && mid == s_probe_mid) probe_answered();
 }
 
+// Trata mensagens não confirmadas pelo servidor.
 static void on_nack(coap_session_t *session, const coap_pdu_t *sent,const coap_nack_reason_t reason, const coap_mid_t mid) {
 
 
@@ -170,6 +178,7 @@ static void on_nack(coap_session_t *session, const coap_pdu_t *sent,const coap_n
     s_drop_session = true;                           
 }
 
+// Trata eventos de segurança da ligação CoAP.
 static int on_event(coap_session_t *session, const coap_event_t event) {
     if (session != s_session) return 0;
     switch (event) {
@@ -189,6 +198,7 @@ static int on_event(coap_session_t *session, const coap_event_t event) {
     return 0;
 }
 
+// Abre uma ligação com o servidor CoAP.
 static void open_session(void) {
     coap_str_const_t host = { .length = strlen(s_host), .s = (const uint8_t *)s_host };
     coap_addr_info_t *info = coap_resolve_address_info(&host, s_port, s_port, s_port, s_port, 0,
@@ -228,6 +238,7 @@ static void open_session(void) {
     ESP_LOGI(TAG, "CoAP%s session to %s:%u", s_secure ? "S (DTLS-PSK)" : "", s_host, (unsigned)s_port);
 }
 
+// Fecha a ligação atual com o servidor.
 static void close_session(void) {
     if (s_session) {
         s_closing = true;
@@ -243,6 +254,7 @@ static void close_session(void) {
     }
 }
 
+// Divide o caminho em partes para criar as opções CoAP.
 static void add_path(coap_optlist_t **opts, const char *path) {
     const char *p = path;
     while (*p) {
@@ -255,6 +267,7 @@ static void add_path(coap_optlist_t **opts, const char *path) {
     }
 }
 
+// Envia agora uma mensagem pela ligação CoAP.
 static bool send_now(const coap_tx_t *tx) {
     coap_pdu_t *pdu = coap_pdu_init(COAP_MESSAGE_CON, COAP_REQUEST_CODE_POST,
                                     coap_new_message_id(s_session),
@@ -278,6 +291,7 @@ static bool send_now(const coap_tx_t *tx) {
 }
 
 
+// Responde a pedidos com a medição mais recente.
 static void hnd_get_data(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                          const coap_string_t *query, coap_pdu_t *response) {
     if (s_live_len == 0) {
@@ -290,11 +304,13 @@ static void hnd_get_data(coap_resource_t *resource, coap_session_t *session, con
                                  s_live_len, (const uint8_t *)s_live_json, NULL, NULL);
 }
 
+// Liberta a configuração enviada como resposta.
 static void release_echo(coap_session_t *session, void *app_ptr) {
     (void)session;
     cJSON_free(app_ptr);
 }
 
+// Devolve a configuração atual em resposta a um pedido.
 static void hnd_get_config(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                            const coap_string_t *query, coap_pdu_t *response) {
     char *echo = config_build_echo();
@@ -309,6 +325,7 @@ static void hnd_get_config(coap_resource_t *resource, coap_session_t *session, c
 }
 
 
+// Recebe uma configuração enviada pelo servidor.
 static void hnd_put_config(coap_resource_t *resource, coap_session_t *session, const coap_pdu_t *request,
                            const coap_string_t *query, coap_pdu_t *response) {
     (void)resource; (void)session; (void)query;
@@ -322,6 +339,7 @@ static void hnd_put_config(coap_resource_t *resource, coap_session_t *session, c
     coap_pdu_set_code(response, COAP_RESPONSE_CODE(204));
 }
 
+// Cria um endereço CoAP e define as ações para os pedidos.
 static void add_resource(const char *path, int flags, coap_resource_t **out,
                          coap_method_handler_t get, coap_method_handler_t put) {
     coap_resource_t *r = coap_resource_init(coap_new_str_const((const uint8_t *)path, strlen(path)),
@@ -333,6 +351,7 @@ static void add_resource(const char *path, int flags, coap_resource_t **out,
     if (out) *out = r;
 }
 
+// Inicia o servidor CoAP e cria os endereços de dados e configuração.
 static void server_start(void) {
     if (s_secure) {
         coap_dtls_spsk_t spsk;
@@ -378,6 +397,7 @@ static void server_start(void) {
              s_secure ? "S" : "", (unsigned)(s_secure ? COAPS_PORT_NUM : COAP_PORT_NUM), base, base);
 }
 
+// Inicia a biblioteca CoAP e prepara os seus eventos.
 static bool lib_start(bool synced) {
     coap_startup();
     if (s_secure && !coap_dtls_is_supported()) {
@@ -401,6 +421,7 @@ static bool lib_start(bool synced) {
     return true;
 }
 
+// Fecha a ligação e liberta os recursos CoAP.
 static void lib_stop(void) {
     close_session();
     s_closing = true;
@@ -414,6 +435,7 @@ static void lib_stop(void) {
     s_waiting = 0;
 }
 
+// Gere a ligação CoAP, os envios e as respostas.
 static void coap_io_task(void *arg) {
     (void)arg;
     while (!s_stop_req) {
@@ -514,6 +536,7 @@ static void coap_io_task(void *arg) {
     vTaskDelete(NULL);
 }
 
+// Avisa a tarefa CoAP quando o Wi-Fi fica ligado.
 static void on_got_ip(void *arg, esp_event_base_t base, int32_t event_id, void *event_data) {
     (void)arg; (void)base; (void)event_id; (void)event_data;
     s_wifi_up_since_us = esp_timer_get_time();
@@ -521,12 +544,14 @@ static void on_got_ip(void *arg, esp_event_base_t base, int32_t event_id, void *
     if (s_io_task) xTaskNotifyGive(s_io_task);
 }
 
+// Avisa a tarefa CoAP quando o Wi-Fi é desligado.
 static void on_wifi_lost(void *arg, esp_event_base_t base, int32_t event_id, void *event_data) {
     (void)arg; (void)base; (void)event_id; (void)event_data;
     s_wifi_up = false;
     if (s_io_task) xTaskNotifyGive(s_io_task);
 }
 
+// Prepara as filas e inicia a ligação CoAP.
 static esp_err_t coap_start(const char *uri, const char *cmd_path, const transport_callbacks_t *cb) {
     (void)cmd_path;                                  
     if (!coap_handles(uri) || cb == NULL || !parse_uri(uri)) return ESP_ERR_INVALID_ARG;
@@ -562,6 +587,7 @@ static esp_err_t coap_start(const char *uri, const char *cmd_path, const transpo
     return ESP_OK;
 }
 
+// Para a tarefa CoAP e liberta as filas e credenciais.
 static void coap_stop(void) {
     esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip);
     esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_wifi_lost);
@@ -587,6 +613,7 @@ static void coap_stop(void) {
     ESP_LOGI(TAG, "%s transport stopped", s_secure ? "CoAPS" : "CoAP");
 }
 
+// Coloca uma mensagem na fila para ser enviada pelo CoAP.
 static int coap_send_record(const char *path, const char *payload, size_t len) {
     if (s_tx_queue == NULL || strlen(path) >= PATH_MAX_LEN) return -1;
     coap_tx_t tx = { .len = len };
@@ -606,6 +633,7 @@ static int coap_send_record(const char *path, const char *payload, size_t len) {
     return id;
 }
 
+// Guarda a medição mais recente para os observadores CoAP.
 static void coap_live(const char *payload, size_t len) {
     if (s_live_queue == NULL || len >= LIVE_MAX_LEN) return;
     char *copy = malloc(len + 1);

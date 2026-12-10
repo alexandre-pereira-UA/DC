@@ -22,6 +22,7 @@ static SemaphoreHandle_t s_ess_mutex = NULL;
 static uint16_t s_temp_val_handle = 0;
 static uint16_t s_hum_val_handle = 0;
 
+// Devolve a temperatura ou a humidade pedida por BLE.
 static int ess_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                          struct ble_gatt_access_ctxt *ctxt, void *arg) {
     uint16_t uuid16 = ble_uuid_u16(ctxt->chr->uuid);
@@ -71,6 +72,7 @@ static const struct ble_gatt_svc_def s_gatt_svcs[] = {
     { 0 } 
 };
 
+// Cria o serviço BLE para ler temperatura e humidade.
 void ble_ess_init(void) {
     if (!s_ess_mutex) {
         s_ess_mutex = xSemaphoreCreateMutex();
@@ -79,6 +81,7 @@ void ble_ess_init(void) {
     ble_gatts_add_svcs(s_gatt_svcs);
 }
 
+// Atualiza os valores guardados para temperatura e humidade.
 void ble_ess_update_values(bool valid, float temp, float hum) {
     xSemaphoreTake(s_ess_mutex, portMAX_DELAY);
     if (!valid) {
@@ -98,5 +101,8 @@ void ble_ess_update_values(bool valid, float temp, float hum) {
     xSemaphoreGive(s_ess_mutex);
 }
 
+// Devolve o identificador BLE do valor da temperatura.
 uint16_t ble_ess_get_temp_handle(void) { return s_temp_val_handle; }
+
+// Devolve o identificador BLE do valor da humidade.
 uint16_t ble_ess_get_hum_handle(void)  { return s_hum_val_handle; }

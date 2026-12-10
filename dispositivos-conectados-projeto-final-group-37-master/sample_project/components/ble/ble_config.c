@@ -63,6 +63,7 @@ static bool s_has_ssid, s_has_pass, s_has_uri;
 static volatile uint8_t s_last_apply = APPLY_NONE;
 
 
+// Lê um UUID em texto e guarda os seus bytes na ordem usada por BLE.
 static bool parse_uuid_le(const char *text, uint8_t out_le[16]) {
     uint8_t be[16];
     int nibbles = 0;
@@ -79,6 +80,7 @@ static bool parse_uuid_le(const char *text, uint8_t out_le[16]) {
     return true;
 }
 
+// Cria um UUID de serviço ou de característica a partir da base.
 static void make_uuid(ble_uuid128_t *uuid, const uint8_t base_le[16], uint8_t index) {
     uuid->u.type = BLE_UUID_TYPE_128;
     memcpy(uuid->value, base_le, 16);
@@ -86,6 +88,7 @@ static void make_uuid(ble_uuid128_t *uuid, const uint8_t base_le[16], uint8_t in
 }
 
 
+// Indica o estado atual da ligação Wi-Fi.
 static uint8_t provisioning_state(void) {
     uint32_t bits = system_status_get();
     if ((bits & SYS_STATUS_WIFI_UP) && !(bits & SYS_STATUS_PROVISIONING)) return PROV_STATE_CONNECTED;
@@ -95,12 +98,14 @@ static uint8_t provisioning_state(void) {
     return PROV_STATE_OFFLINE;
 }
 
+// Junta a versão do formato ao texto antes de o devolver por BLE.
 static int append_versioned_text(struct os_mbuf *om, const char *text) {
     uint8_t ver = BLE_CONFIG_FORMAT_VERSION;
     if (os_mbuf_append(om, &ver, 1) != 0) return BLE_ATT_ERR_INSUFFICIENT_RES;
     return os_mbuf_append(om, text, strlen(text)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
+// Lê um valor enviado por BLE e verifica o seu formato e tamanho.
 static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uint16_t buf_size,
                             uint16_t max_value, const uint8_t **val, uint16_t *val_len, bool *is_text) {
     uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
@@ -122,6 +127,7 @@ static int read_write_value(struct ble_gatt_access_ctxt *ctxt, uint8_t *buf, uin
     return (*val_len <= max_value) ? 0 : BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
 }
 
+// Guarda temporariamente um texto recebido por BLE.
 static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *val, uint16_t val_len) {
     if (val_len >= dest_size) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     xSemaphoreTake(s_stage_mutex, portMAX_DELAY);
@@ -132,6 +138,7 @@ static int stage_text(char *dest, size_t dest_size, bool *flag, const uint8_t *v
     return 0;
 }
 
+// Converte o tempo de medição recebido em texto para um número.
 static bool parse_period_text(const uint8_t *val, uint16_t len, uint16_t *out) {
     if (len == 0 || len > 4) return false;
     uint32_t v = 0;
@@ -143,6 +150,7 @@ static bool parse_period_text(const uint8_t *val, uint16_t len, uint16_t *out) {
     return true;
 }
 
+// Trata pedidos de leitura e escrita das definições BLE.
 static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                             struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)conn_handle; (void)attr_handle;
@@ -274,6 +282,7 @@ static int config_access_cb(uint16_t conn_handle, uint16_t attr_handle,
 #define CFG_WO   (BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN)
 #define CFG_RN   (BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_NOTIFY)
 
+// Devolve o nome da característica quando é pedido por BLE.
 static int name_dsc_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                               struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)conn_handle; (void)attr_handle;
@@ -313,6 +322,7 @@ static const struct ble_gatt_svc_def s_config_svcs[] = {
 };
 
 
+// Cria e regista o serviço BLE para ler e alterar definições.
 esp_err_t ble_config_init(void) {
     char base_text[40] = {0};
     uint8_t base_le[16];
@@ -338,20 +348,24 @@ esp_err_t ble_config_init(void) {
     return ESP_OK;
 }
 
+// Devolve a fila de comandos recebidos por BLE.
 QueueHandle_t ble_config_get_cmd_queue(void) {
     return s_cmd_queue;
 }
 
+// Devolve o UUID do serviço de configuração, se estiver ativo.
 const ble_uuid128_t *ble_config_get_service_uuid(void) {
     return s_service_ok ? &s_svc_uuid : NULL;
 }
 
+// Avisa os clientes BLE de que o estado mudou.
 void ble_config_notify_status(void) {
     if (s_status_handle != 0) {
         ble_gatts_chr_updated(s_status_handle);   
     }
 }
 
+// Lê e aplica o próximo comando recebido por BLE.
 void ble_config_process_next_cmd(void) {
     ble_config_cmd_t cmd;
     if (xQueueReceive(s_cmd_queue, &cmd, 0) != pdTRUE) return;

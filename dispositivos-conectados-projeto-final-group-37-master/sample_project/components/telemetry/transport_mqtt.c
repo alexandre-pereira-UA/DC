@@ -19,10 +19,12 @@ static const transport_callbacks_t *s_cb = NULL;
 static bool s_started = false;
 static char s_cmd_topic[96] = "";          
 
+// Verifica se o endereço usa MQTT ou WebSocket.
 static bool mqtt_handles(const char *uri) {
     return uri && (strncmp(uri, "mqtt://", 7) == 0 || strncmp(uri, "ws://", 5) == 0);
 }
 
+// Trata os eventos recebidos do cliente MQTT.
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data) {
     (void)handler_args; (void)base;
     esp_mqtt_event_handle_t event = (esp_mqtt_event_handle_t)event_data;
@@ -76,6 +78,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
     }
 }
 
+// Inicia o cliente MQTT quando o Wi-Fi recebe um endereço IP.
 static void on_got_ip(void *arg, esp_event_base_t base, int32_t event_id, void *event_data) {
     (void)arg; (void)base; (void)event_id; (void)event_data;
     if (!s_started && s_client && esp_mqtt_client_start(s_client) == ESP_OK) {
@@ -83,6 +86,7 @@ static void on_got_ip(void *arg, esp_event_base_t base, int32_t event_id, void *
     }
 }
 
+// Para o cliente MQTT quando a ligação Wi-Fi cai.
 static void on_wifi_lost(void *arg, esp_event_base_t base, int32_t event_id, void *event_data) {
     (void)arg; (void)base; (void)event_id; (void)event_data;
     if (s_started && esp_mqtt_client_stop(s_client) == ESP_OK) {
@@ -91,6 +95,7 @@ static void on_wifi_lost(void *arg, esp_event_base_t base, int32_t event_id, voi
     }
 }
 
+// Prepara o cliente MQTT e regista os eventos de rede.
 static esp_err_t mqtt_start(const char *uri, const char *cmd_path, const transport_callbacks_t *cb) {
     esp_log_level_set("esp-tls", ESP_LOG_NONE);
     esp_log_level_set("transport_base", ESP_LOG_NONE);
@@ -126,6 +131,7 @@ static esp_err_t mqtt_start(const char *uri, const char *cmd_path, const transpo
     return ESP_OK;
 }
 
+// Para o cliente MQTT e remove os eventos registados.
 static void mqtt_stop(void) {
     esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip);
     esp_event_handler_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_wifi_lost);
@@ -139,6 +145,7 @@ static void mqtt_stop(void) {
     ESP_LOGI(TAG, "MQTT transport stopped");
 }
 
+// Envia uma mensagem pelo cliente MQTT.
 static int mqtt_send(const char *path, const char *payload, size_t len) {
     if (!s_client) return -1;
     int msg_id = esp_mqtt_client_publish(s_client, path, payload, (int)len, 1, 0);

@@ -26,12 +26,18 @@ static bool s_hum_subscribed = false;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint8_t s_own_addr_type;
 
+// Indica se algum cliente recebe avisos de temperatura.
 bool ble_gap_is_temp_subscribed(void) { return s_temp_subscribed; }
+
+// Indica se algum cliente recebe avisos de humidade.
 bool ble_gap_is_hum_subscribed(void)  { return s_hum_subscribed; }
+
+// Devolve o identificador da ligação BLE atual.
 uint16_t ble_gap_get_conn_handle(void) { return s_conn_handle; }
 
 static void start_advertising(void);
 
+// Regista o estado de segurança da ligação BLE.
 static void log_security_state(uint16_t conn_handle) {
     struct ble_gap_conn_desc desc;
     if (ble_gap_conn_find(conn_handle, &desc) == 0) {
@@ -41,9 +47,11 @@ static void log_security_state(uint16_t conn_handle) {
     }
 }
 
+// Trata ligações, avisos e pedidos de emparelhamento BLE.
 static int gap_event_cb(struct ble_gap_event *event, void *arg) {
     (void)arg;
     switch (event->type) {
+        // Guarda a ligação ou volta a anunciar se não ligar.
         case BLE_GAP_EVENT_CONNECT:
             if (event->connect.status == 0) {
                 s_conn_handle = event->connect.conn_handle;
@@ -55,6 +63,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             }
             break;
 
+        // Limpa o estado da ligação e volta a anunciar.
         case BLE_GAP_EVENT_DISCONNECT:
             ESP_LOGI(TAG, "BLE disconnected (reason 0x%x): advertising again", event->disconnect.reason);
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
@@ -65,10 +74,12 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             start_advertising();
             break;
 
+        // Volta a anunciar quando termina o anúncio atual.
         case BLE_GAP_EVENT_ADV_COMPLETE:
             start_advertising();
             break;
 
+        // Guarda se o cliente pediu avisos de temperatura ou humidade.
         case BLE_GAP_EVENT_SUBSCRIBE:
             if (event->subscribe.attr_handle == ble_ess_get_temp_handle()) {
                 s_temp_subscribed = event->subscribe.cur_notify;
@@ -78,6 +89,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             break;
 
 
+        // Cria e mostra o código usado para emparelhar.
         case BLE_GAP_EVENT_PASSKEY_ACTION:
             if (event->passkey.params.action == BLE_SM_IOACT_DISP) {
                 struct ble_sm_io pkey = {0};
@@ -93,6 +105,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             }
             break;
 
+        // Limpa o código e regista se o emparelhamento correu bem.
         case BLE_GAP_EVENT_ENC_CHANGE:
             system_status_set_passkey(SYS_PASSKEY_NONE);         
             log_security_state(event->enc_change.conn_handle);
@@ -104,6 +117,7 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             }
             break;
 
+        // Apaga o emparelhamento antigo e tenta novamente.
         case BLE_GAP_EVENT_REPEAT_PAIRING: {
             struct ble_gap_conn_desc desc;
             if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
@@ -112,12 +126,14 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             return BLE_GAP_REPEAT_PAIRING_RETRY;
         }
 
+        // Ignora os restantes eventos.
         default:
             break;
     }
     return 0;
 }
 
+// Prepara e inicia o anúncio BLE.
 static void start_advertising(void) {
     struct ble_hs_adv_fields fields;
     memset(&fields, 0, sizeof(fields));
@@ -164,6 +180,7 @@ static void start_advertising(void) {
     }
 }
 
+// Prepara o endereço BLE e inicia o anúncio.
 static void on_sync(void) {
     int rc = ble_hs_util_ensure_addr(0);
     if (rc == 0) rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
@@ -174,12 +191,14 @@ static void on_sync(void) {
     start_advertising();
 }
 
+// Executa a tarefa principal da biblioteca BLE.
 static void nimble_host_task(void *param) {
     (void)param;
     nimble_port_run();
     nimble_port_freertos_deinit();
 }
 
+// Inicia a biblioteca BLE e regista os seus serviços.
 void ble_gap_init_stack(void) {
     nimble_port_init();
 

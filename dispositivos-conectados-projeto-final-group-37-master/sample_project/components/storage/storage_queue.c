@@ -38,11 +38,13 @@ static bool     s_open = false;
 static uint32_t s_first_segment, s_write_segment, s_write_count;
 static uint32_t s_read_segment, s_read_index, s_last_acked_seq, s_cursor_generation;
 
+// Cria o caminho do ficheiro de um segmento.
 static void segment_path(uint32_t segment, char *buf, size_t len) {
     snprintf(buf, len, QUEUE_DIR "/q%06lu.csv", (unsigned long)segment);
 }
 
 
+// Converte a hora UTC em texto ou indica que ainda não está definida.
 static void utc_to_iso(int64_t utc_ms, bool valid, char out[UTC_ISO_LEN + 1]) {
     if (!valid || utc_ms <= 0) {
         memcpy(out, UTC_NOT_SYNCED, UTC_ISO_LEN + 1);
@@ -57,6 +59,7 @@ static void utc_to_iso(int64_t utc_ms, bool valid, char out[UTC_ISO_LEN + 1]) {
              (unsigned)tm.tm_sec % 100u, (unsigned)(utc_ms % 1000) % 1000u);
 }
 
+// Converte uma data em dias desde 1970.
 static int64_t days_from_civil(int y, int m, int d) {
     y -= (m <= 2);
     const int64_t era = (y >= 0 ? y : y - 399) / 400;
@@ -66,6 +69,7 @@ static int64_t days_from_civil(int y, int m, int d) {
     return era * 146097 + doe - 719468;
 }
 
+// Converte a data em texto para milissegundos UTC.
 static int64_t iso_to_utc(const char *iso) {
     int y, mo, d, h, mi, s, ms;
     if (sscanf(iso, "%4d-%2d-%2dT%2d:%2d:%2d.%3dZ", &y, &mo, &d, &h, &mi, &s, &ms) != 7 || y == 0) {
@@ -74,6 +78,7 @@ static int64_t iso_to_utc(const char *iso) {
     return ((days_from_civil(y, mo, d) * 86400LL) + h * 3600LL + mi * 60LL + s) * 1000LL + ms;
 }
 
+// Prepara uma medição como linha de texto para guardar.
 static bool format_record(const sensor_sample_t *s, char out[RECORD_LEN + 1]) {
     char temp[8], hum[7];
     if (s->flags & SAMPLE_FLAG_VALID) {
@@ -91,6 +96,7 @@ static bool format_record(const sensor_sample_t *s, char out[RECORD_LEN + 1]) {
     return n == RECORD_LEN;
 }
 
+// Lê uma linha guardada e preenche os dados da medição.
 static bool parse_record(const char *line, sensor_sample_t *s) {
     unsigned version, flags;
     unsigned long seq;
@@ -108,10 +114,12 @@ static bool parse_record(const char *line, sensor_sample_t *s) {
     return true;
 }
 
+// Verifica se uma posição vem antes do ponto onde se guardam novos dados.
 static bool before_write_position(uint32_t segment, uint32_t index) {
     return segment < s_write_segment || (segment == s_write_segment && index < s_write_count);
 }
 
+// Cria um novo ficheiro de segmento com o cabeçalho.
 static esp_err_t create_segment(uint32_t segment) {
     char path[48];
     segment_path(segment, path, sizeof(path));
@@ -122,10 +130,12 @@ static esp_err_t create_segment(uint32_t segment) {
 }
 
 
+// Calcula o valor usado para verificar os dados do cursor.
 static uint32_t slot_crc(const cursor_slot_t *slot) {
     return esp_rom_crc32_le(0, (const uint8_t *)slot, offsetof(cursor_slot_t, crc32));
 }
 
+// Carrega do ficheiro a posição dos registos já enviados.
 static bool cursor_load(void) {
     FILE *f = fopen(CURSOR_PATH, "rb");
     if (!f) return false;
@@ -148,6 +158,7 @@ static bool cursor_load(void) {
     return true;
 }
 
+// Guarda no ficheiro a posição atual dos registos já enviados.
 static esp_err_t cursor_save(void) {
     cursor_slot_t slot = {
         .magic = CURSOR_MAGIC, .generation = s_cursor_generation + 1,
@@ -170,6 +181,7 @@ static esp_err_t cursor_save(void) {
     return ok ? ESP_OK : ESP_FAIL;
 }
 
+// Abre a fila guardada e recupera a posição de leitura e escrita.
 esp_err_t squeue_open(void) {
     s_open = false;
     if (mkdir(QUEUE_DIR, 0775) != 0 && errno != EEXIST) return ESP_FAIL;
@@ -226,8 +238,10 @@ esp_err_t squeue_open(void) {
     return ESP_OK;
 }
 
+// Fecha a fila guardada.
 void squeue_close(void) { s_open = false; }
 
+// Acrescenta uma medição à fila guardada no cartão.
 esp_err_t squeue_append(const sensor_sample_t *sample) {
     if (!s_open) return ESP_ERR_INVALID_STATE;
     char record[RECORD_LEN + 1];
@@ -249,6 +263,7 @@ esp_err_t squeue_append(const sensor_sample_t *sample) {
     return ESP_OK;
 }
 
+// Copia até ao limite indicado as medições ainda por enviar.
 esp_err_t squeue_peek(sensor_sample_t *out, size_t max, size_t *count) {
     *count = 0;
     if (!s_open) return ESP_ERR_INVALID_STATE;
@@ -279,6 +294,7 @@ esp_err_t squeue_peek(sensor_sample_t *out, size_t max, size_t *count) {
     return result;
 }
 
+// Marca como enviados os registos até ao número indicado.
 esp_err_t squeue_ack_up_to(uint32_t seq, size_t *acked) {
     *acked = 0;
     if (!s_open) return ESP_ERR_INVALID_STATE;
@@ -302,6 +318,7 @@ esp_err_t squeue_ack_up_to(uint32_t seq, size_t *acked) {
     return (*acked > 0) ? cursor_save() : ESP_OK;
 }
 
+// Apaga os ficheiros dos segmentos cujos registos já foram enviados.
 esp_err_t squeue_delete_acked_segments(size_t *deleted) {
     *deleted = 0;
     if (!s_open) return ESP_ERR_INVALID_STATE;
@@ -315,6 +332,7 @@ esp_err_t squeue_delete_acked_segments(size_t *deleted) {
     return ESP_OK;
 }
 
+// Devolve o número de medições ainda por enviar.
 uint32_t squeue_pending(void) {
     if (!s_open) return 0;
     return (s_write_segment - s_read_segment) * SEGMENT_RECORDS + s_write_count - s_read_index;

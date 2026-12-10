@@ -8,6 +8,7 @@ static const char *TAG = "POWER_MGMT";
 
 #define MIN_CPU_FREQ_MHZ   40
 
+// Ativa as opções de poupança de energia do processador.
 esp_err_t power_mgmt_init(void) {
 #if CONFIG_PM_ENABLE
     esp_pm_config_t pm = {

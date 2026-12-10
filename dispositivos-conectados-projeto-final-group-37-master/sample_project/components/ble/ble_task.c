@@ -17,6 +17,7 @@ static QueueHandle_t s_sample_queue = NULL;
 static SemaphoreHandle_t s_status_changed = NULL;  
 static QueueHandle_t s_cmd_queue = NULL;            
 
+// Atualiza os valores BLE e avisa os clientes inscritos.
 static void handle_sample(const sensor_sample_t *sample) {
     bool valid = (sample->flags & SAMPLE_FLAG_VALID) != 0;
     ble_ess_update_values(valid, sample->temperature, sample->humidity);
@@ -27,6 +28,7 @@ static void handle_sample(const sensor_sample_t *sample) {
     if (ble_gap_is_hum_subscribed())  ble_gatts_chr_updated(ble_ess_get_hum_handle());
 }
 
+// Trata medições, mudanças de estado e comandos BLE.
 static void ble_consumer_task(void *arg) {
     QueueSetHandle_t input_set = (QueueSetHandle_t)arg;
     for (;;) {
@@ -43,6 +45,7 @@ static void ble_consumer_task(void *arg) {
     }
 }
 
+// Inicia o BLE e a tarefa que trata os dados recebidos.
 esp_err_t ble_start(QueueHandle_t sample_queue) {
     if (sample_queue == NULL) return ESP_ERR_INVALID_ARG;
     s_sample_queue = sample_queue;

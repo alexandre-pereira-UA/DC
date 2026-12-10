@@ -31,25 +31,25 @@ void      system_status_clear(uint32_t bits);
 uint32_t  system_status_get(void);
 
 /**
- * @brief Regista uma tarefa para ser ativada (notificação de tarefa, apenas sinal) sempre que
- *        algum bit sofrer uma alteração efetiva. A tarefa lê então o estado com a função system_status_get().
+ * @brief Regista uma tarefa para ser ativada sempre que
+ *        algum bit sofrer uma alteração efetiva. 
  */
 esp_err_t system_status_add_listener(TaskHandle_t task);
 
 /**
- * @brief Devolve quais os bits da máscara que foram ativados pelo menos uma vez desde a última
+ * @brief Devolve quais os bits que foram ativados pelo menos uma vez desde a última
  *        chamada e apaga esse registo. Permite que um leitor detete impulsos curtos que tenha deixado escapar.
  */
 uint32_t  system_status_take_latched(uint32_t mask);
 
-/** @brief É semelhante ao add_listener, mas devolve um semáforo binário (utilizável num QueueSet). */
+/** @brief É semelhante ao add_listener, mas devolve um semáforo binário. */
 esp_err_t system_status_add_listener_semaphore(SemaphoreHandle_t semaphore);
 
-/** @brief RF18: leituras armazenadas e ainda não confirmadas pelo servidor (escrito pelo armazenamento). */
+/** @brief leituras armazenadas e ainda não confirmadas pelo servidor. */
 void      system_status_set_pending(uint32_t count);
 uint32_t  system_status_get_pending(void);
 
-/** RF9': passkey de emparelhamento a mostrar no TFT (SYS_PASSKEY_NONE = nenhuma). */
+/** passkey de emparelhamento a mostrar no TFT. */
 #define SYS_PASSKEY_NONE  UINT32_MAX
 void      system_status_set_passkey(uint32_t passkey);
 uint32_t  system_status_get_passkey(void);

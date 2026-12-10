@@ -35,6 +35,7 @@ static const char *TAG = "MAIN_APP";
 #define OPLOG_QUEUE_LEN              16
 
 #if CONFIG_PM_PROFILING
+// Mostra periodicamente os bloqueios de gestão de energia.
 static void pm_dump_task(void *arg) {
     (void)arg;
     for (;;) {
@@ -44,6 +45,7 @@ static void pm_dump_task(void *arg) {
 }
 #endif
 
+// Mantém os pinos definidos para não mudarem durante o modo de suspensão.
 static void keep_pins_in_sleep(void) {
     const gpio_num_t pins[] = {
         PIN_TFT_RST, PIN_TFT_CS, PIN_TFT_DC,      
@@ -57,10 +59,12 @@ static void keep_pins_in_sleep(void) {
     }
 }
 
+// Inicia os componentes e as tarefas do dispositivo.
 void app_main(void) {
     ESP_LOGI(TAG, "=== EcoNode Booting ===");
 
     esp_err_t ret = nvs_flash_init();
+    // Recria a NVS se estiver sem espaço ou numa versão antiga.
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
         ret = nvs_flash_init();
@@ -94,15 +98,18 @@ void app_main(void) {
     ESP_ERROR_CHECK(display_init());
 
     bool sd_ok = (storage_mount_sd(PIN_SD_CS, spi_mutex) == ESP_OK);
+    // Assinala erro se não for possível carregar as definições.
     if (config_init(sd_ok ? spi_mutex : NULL) != ESP_OK) {
         ESP_LOGE(TAG, "Configuration enforcing failed!");
         system_status_set(SYS_STATUS_CONFIG_ERROR);
     }
 
+    // Regista a falha se não for possível iniciar a fonte de energia.
     if (power_source_init() != ESP_OK) {
         ESP_LOGE(TAG, "Power source init failed: battery reported as 100%%");
     }
 
+    // Inicia o controlo do brilho apenas se a sua configuração resultar.
     if (backlight_init(PIN_POTENTIOMETER, PIN_TFT_LIT, PIN_BUTTON_BOOT) == ESP_OK) {
         ESP_ERROR_CHECK(backlight_start_task());
     } else {
@@ -131,23 +138,28 @@ void app_main(void) {
 
     QueueHandle_t ble_queue = sample_hub_subscribe("ble", BLE_QUEUE_LEN);
     assert(ble_queue != NULL);
+    // Continua sem BLE se o serviço não iniciar.
     if (ble_start(ble_queue) != ESP_OK) {
         ESP_LOGE(TAG, "BLE failed to start: running without BLE");
     }
 
+    // Continua sem telemetria se o serviço não iniciar.
     if (telemetry_start(live_queue) != ESP_OK) {
         ESP_LOGE(TAG, "Telemetry failed to start: running without telemetry");
     }
 
     ESP_ERROR_CHECK(sample_hub_start());
 
+    // Regista a falha se não for possível preparar a sincronização da hora.
     if (timesync_init() != ESP_OK) {
         ESP_LOGE(TAG, "timesync init failed: records stay without UTC");
     }
+    // Avisa se o Wi-Fi não conseguir iniciar.
     if (wifi_manager_init() != ESP_OK || wifi_manager_start() != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi failed to start: running offline");
     }
 
+    // Inicia as medições apenas se o sensor estiver pronto.
     if (dht20_init(PIN_I2C_SDA, PIN_I2C_SCL) == ESP_OK) {
         ESP_ERROR_CHECK(dht20_start_task(sample_hub_get_input()));
     } else {
@@ -156,6 +168,7 @@ void app_main(void) {
     }
 
     keep_pins_in_sleep();
+    // Regista a falha se a gestão de energia não iniciar.
     if (power_mgmt_init() != ESP_OK) {
         ESP_LOGE(TAG, "Power management not active");
     }

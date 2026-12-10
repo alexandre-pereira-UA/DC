@@ -56,6 +56,7 @@ static volatile int s_echo_id = -1;
 static QueueHandle_t s_live_queue = NULL;         
 
 
+// Converte a hora UTC em texto.
 static void utc_to_iso(int64_t utc_ms, char out[25]) {
     time_t secs = (time_t)(utc_ms / 1000);
     struct tm tm;
@@ -66,6 +67,7 @@ static void utc_to_iso(int64_t utc_ms, char out[25]) {
              (unsigned)tm.tm_sec % 100u, (unsigned)(utc_ms % 1000) % 1000u);
 }
 
+// Cria o JSON com os dados de uma medição.
 static char *build_telemetry_payload(const sensor_sample_t *sample) {
     cJSON *root = cJSON_CreateObject();
     if (!root) return NULL;
@@ -97,6 +99,7 @@ static char *build_telemetry_payload(const sensor_sample_t *sample) {
     return json_str;
 }
 
+// Junta o tópico base ao caminho indicado.
 static void make_path(char *out, size_t len, const char *suffix) {
     char base[64] = "";
     config_get_telemetry_topic(base, sizeof(base));     
@@ -106,6 +109,8 @@ static void make_path(char *out, size_t len, const char *suffix) {
 
 #define STATS_EVERY            10      
 #define DTLS_RECORD_OVERHEAD   29     
+
+// Devolve quantos bytes ocupa um número codificado.
 
 typedef struct {
     uint32_t sent;             
@@ -132,6 +137,7 @@ static size_t varint_len(size_t v) {
     return v < 128 ? 1 : v < 16384 ? 2 : v < 2097152 ? 3 : 4;
 }
 
+// Calcula o tamanho de uma opção CoAP.
 static size_t coap_option_len(uint32_t delta, size_t len) {
     size_t n = 1;
     n += delta < 13 ? 0 : delta < 269 ? 1 : 2;
@@ -139,6 +145,7 @@ static size_t coap_option_len(uint32_t delta, size_t len) {
     return n + len;
 }
 
+// Estima o tamanho da mensagem enviada e da confirmação recebida.
 static size_t message_size(const char *uri, const char *path, size_t payload_len) {
     if (strncmp(uri, "mqtt://", 7) == 0 || strncmp(uri, "ws://", 5) == 0) {
         size_t rl = 2 + strlen(path) + 2 + payload_len;      
@@ -168,6 +175,7 @@ static size_t message_size(const char *uri, const char *path, size_t payload_len
 }
 
 
+// Liga ou desliga o pino usado para marcar uma transmissão.
 static void marker(bool on) {
 #ifdef PIN_PPK_MARKER
     if (on != s_marker) gpio_set_level(PIN_PPK_MARKER, on);
@@ -175,6 +183,7 @@ static void marker(bool on) {
     s_marker = on;
 }
 
+// Mostra um resumo das estatísticas da ligação.
 static void stats_report(const char *why) {
     const link_stats_t *st = &s_stats;
     uint32_t n = st->sent ? st->sent : 1;
@@ -189,6 +198,7 @@ static void stats_report(const char *why) {
              (unsigned long)st->restore_ms_max);
 }
 
+// Limpa as estatísticas da ligação.
 static void stats_reset(void) {
     memset(&s_stats, 0, sizeof(s_stats));
     s_delivered_at_last_report = 0;
@@ -196,11 +206,13 @@ static void stats_reset(void) {
     s_lost_pending = 0;
 }
 
+// Devolve o tempo desde o arranque, em milissegundos.
 static uint32_t now_ms(void) {
     uint32_t ms = (uint32_t)(esp_timer_get_time() / 1000);
     return ms ? ms : 1;                         
 }
 
+// Devolve o nome curto do tipo de ligação usado.
 static const char *label_for(const char *uri) {
     if (strncmp(uri, "coaps://", 8) == 0) return "CoAPS";
     if (strncmp(uri, "coap://", 7) == 0)  return "CoAP";
@@ -209,6 +221,7 @@ static const char *label_for(const char *uri) {
     return "?";
 }
 
+// Envia uma medição e atualiza as estatísticas.
 static int publish_sample(const sensor_sample_t *sample) {
     char topic[96];
     make_path(topic, sizeof(topic), "data");
@@ -236,6 +249,7 @@ static int publish_sample(const sensor_sample_t *sample) {
     return msg_id;
 }
 
+// Envia ao servidor a configuração atual do dispositivo.
 static void send_echo(void) {
     if (!s_echo_pending || !s_broker_connected || s_transport == NULL) return;
     char *echo = config_build_echo();
@@ -252,6 +266,7 @@ static void send_echo(void) {
 }
 
 
+// Limpa as medições enviadas que ainda aguardam confirmação.
 static void reset_inflight(void) {
     int dropped;
     while (xQueueReceive(s_ack_queue, &dropped, 0) == pdTRUE) {
@@ -261,6 +276,7 @@ static void reset_inflight(void) {
     marker(false);
 }
 
+// Trata as confirmações recebidas e marca os dados como enviados.
 static void process_acks(void) {
     uint32_t lost = s_lost_pending;            
     if (lost) {
@@ -316,6 +332,7 @@ static void process_acks(void) {
     }
 }
 
+// Envia medições guardadas enquanto houver espaço na janela de envio.
 static void send_pending(void) {
     if (!s_broker_connected || s_transport == NULL || s_inflight_count >= TX_WINDOW) return;
 
@@ -337,6 +354,7 @@ static void send_pending(void) {
 
 static const transport_callbacks_t s_callbacks;
 
+// Escolhe o tipo de ligação que corresponde ao endereço.
 static const transport_t *transport_for(const char *uri) {
     for (size_t i = 0; i < sizeof(s_transports) / sizeof(s_transports[0]); i++) {
         if (s_transports[i]->handles(uri)) return s_transports[i];
@@ -344,6 +362,7 @@ static const transport_t *transport_for(const char *uri) {
     return NULL;
 }
 
+// Calcula um valor para detetar mudanças nas credenciais CoAP.
 static uint32_t current_psk_hash(void) {
     char id[65] = "", key[65] = "";
     config_get_coap_psk(id, sizeof(id), key, sizeof(key));
@@ -355,6 +374,7 @@ static uint32_t current_psk_hash(void) {
     return h;
 }
 
+// Atualiza a ligação quando mudam as definições de telemetria.
 static void apply_transport_config(void) {
     char uri[URI_MAX_LEN] = "";
     config_get_telemetry_uri(uri, sizeof(uri));
@@ -393,6 +413,7 @@ static void apply_transport_config(void) {
              (unsigned long)storage_get_pending_count());
 }
 
+// Envia aos observadores a medição mais recente da fila.
 static void forward_live(void) {
     sensor_sample_t sample;
     bool have = false;
@@ -408,6 +429,7 @@ static void forward_live(void) {
 }
 
 
+// Trata avisos da ligação e coordena o envio de dados.
 static void telemetry_task(void *arg) {
     (void)arg;
     uint32_t seen_epoch = s_epoch;
@@ -431,6 +453,7 @@ static void telemetry_task(void *arg) {
 }
 
 
+// Atualiza o estado do sistema quando a ligação é estabelecida.
 static void on_connected(void) {
     s_broker_connected = true;
     s_epoch++;
@@ -442,6 +465,7 @@ static void on_connected(void) {
     xTaskNotifyGive(s_task);
 }
 
+// Atualiza o estado do sistema quando a ligação termina.
 static void on_disconnected(void) {
     bool was_connected = s_broker_connected;
     s_broker_connected = false;
@@ -453,6 +477,7 @@ static void on_disconnected(void) {
     }
 }
 
+// Guarda a confirmação de entrega para ser tratada pela tarefa.
 static void on_delivered(int id) {
     if (id == s_echo_id) {                        
         s_echo_id = -1;
@@ -464,6 +489,7 @@ static void on_delivered(int id) {
     xTaskNotifyGive(s_task);
 }
 
+// Regista uma falha de envio para tentar enviar os dados novamente.
 static void on_lost(int id) {
     if (id == s_echo_id) {
         s_echo_id = -1;
@@ -476,6 +502,7 @@ static void on_lost(int id) {
     xTaskNotifyGive(s_task);
 }
 
+// Envia a configuração recebida para ser tratada.
 static void on_command(const char *data, size_t len) {
     ESP_LOGI(TAG, "Config received over telemetry (%u B)", (unsigned)len);
     if (config_submit_json(data, len, CONFIG_SRC_TELEMETRY) != ESP_OK) {
@@ -491,6 +518,7 @@ static const transport_callbacks_t s_callbacks = {
     .on_command = on_command,
 };
 
+// Avisa a tarefa quando há uma mudança na configuração.
 static void on_config_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)data;
     if (id == CONFIG_EVENT_CHANGED) s_reconfigure = true;
@@ -498,6 +526,7 @@ static void on_config_event(void *arg, esp_event_base_t base, int32_t id, void *
     if (s_task) xTaskNotifyGive(s_task);
 }
 
+// Prepara as filas e inicia a tarefa de telemetria.
 esp_err_t telemetry_start(QueueHandle_t live_queue) {
     s_live_queue = live_queue;
 #ifdef PIN_PPK_MARKER

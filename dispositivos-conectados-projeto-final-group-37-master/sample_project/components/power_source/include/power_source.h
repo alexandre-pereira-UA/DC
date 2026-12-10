@@ -5,7 +5,7 @@
 /**
  * Nível de carga da fonte de alimentação.
  *   "usb"       : alimentado por USB, sem bateria -> 100 % 
- *   "simulated" : bateria virtual, descarregada com a corrente de cada estado (power.*_ma no config)
+ *   "simulated" : bateria virtual, descarregada com a corrente de cada estado
  * Sem tarefa nem temporizador: a descarga é integrada em cada leitura do nível.
  */
 esp_err_t   power_source_init(void);

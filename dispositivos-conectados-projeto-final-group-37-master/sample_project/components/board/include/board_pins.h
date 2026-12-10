@@ -1,6 +1,7 @@
 #pragma once
 #include "driver/gpio.h"
 
+// Pinos usados pelos vários componentes da placa.
 // I2C
 #define PIN_I2C_SDA         GPIO_NUM_6
 #define PIN_I2C_SCL         GPIO_NUM_7
@@ -31,5 +32,5 @@
 #define PIN_POTENTIOMETER   GPIO_NUM_0    
 #define PIN_BUTTON_BOOT     GPIO_NUM_9
 
-
-#define PIN_PPK_MARKER      GPIO_NUM_4    /* Marcador para a entrada digital D0 da PPK2 */
+// Marcador para a entrada digital D0 da PPK2 
+#define PIN_PPK_MARKER      GPIO_NUM_4    

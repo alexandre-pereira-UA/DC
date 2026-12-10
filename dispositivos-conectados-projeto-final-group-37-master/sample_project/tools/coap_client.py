@@ -1,16 +1,16 @@
 """
-CoAP test client for EcoNode (RF14 observable resource, RF7' config over CoAP).
+Cliente para testar o CoAP do EcoNode (dados em tempo real e configuração).
 
-    python coap_client.py observe coap://<board IP>/econode/1036/data
-    python coap_client.py get     coap://<board IP>/econode/1036/config
-    python coap_client.py put     coap://<board IP>/econode/1036/config '{"sampling_period":5}'
+    python coap_client.py observe coap://<IP da placa>/econode/1036/data
+    python coap_client.py get     coap://<IP da placa>/econode/1036/config
+    python coap_client.py put     coap://<IP da placa>/econode/1036/config '{"sampling_period":5}'
 
-With coaps:// add the same PSK as the board (needs python-mbedtls, Python 3.11/3.12):
-    py -3.12 coap_client.py observe coaps://<board IP>/econode/1036/data --key <PSK>
+Para usar coaps://, use a mesma PSK da placa. Requer python-mbedtls e Python 3.11 ou 3.12:
+    py -3.12 coap_client.py observe coaps://<IP da placa>/econode/1036/data --key <PSK>
 
-observe: GET with Observe=0 (RFC 7641). Every notification is printed; confirmable ones (CON)
-are acknowledged with an empty ACK, which is what keeps the subscription alive on the board.
-Ctrl+C cancels the subscription (GET with Observe=1) and exits.
+observe: envia GET com Observe=0 (RFC 7641) e mostra cada aviso recebido. Os avisos CON recebem
+uma confirmação vazia (ACK), para manter a subscrição ativa na placa.
+Ctrl+C cancela a subscrição (GET com Observe=1) e termina.
 """
 import argparse
 import os
@@ -27,6 +27,7 @@ ACK_TIMEOUT, MAX_RETRANSMIT = 2.0, 4
 
 
 def encode_uint(v):
+    """Converte um número para bytes."""
     out = b""
     while v:
         out = bytes([v & 0xFF]) + out
@@ -35,10 +36,11 @@ def encode_uint(v):
 
 
 def encode_options(options):
-    """options: list of (number, bytes), in any order."""
+    """Converte as opções CoAP para bytes."""
     out, last = b"", 0
     for number, value in sorted(options, key=lambda o: o[0]):
         def nibble(x):
+            """Converte um valor para o formato usado nas opções CoAP."""
             if x < 13:
                 return x, b""
             if x < 269:
@@ -52,6 +54,7 @@ def encode_options(options):
 
 
 def build(mtype, code, mid, token, options=(), payload=b""):
+    """Monta uma mensagem CoAP."""
     pdu = bytes([0x40 | (mtype << 4) | len(token), code]) + mid.to_bytes(2, "big") + token
     pdu += encode_options(list(options))
     if payload:
@@ -60,6 +63,7 @@ def build(mtype, code, mid, token, options=(), payload=b""):
 
 
 def parse(b):
+    """Lê uma mensagem CoAP e devolve os seus campos."""
     if len(b) < 4 or b[0] >> 6 != 1:
         return None
     mtype, tkl, code = (b[0] >> 4) & 3, b[0] & 0x0F, b[1]
@@ -81,13 +85,15 @@ def parse(b):
 
 
 def code_str(c):
+    """Mostra o código CoAP no formato número.classe."""
     return f"{c >> 5}.{c & 0x1F:02d}"
 
 
 class Link:
-    """UDP or DTLS-PSK, with the same send/recv interface."""
+    """Abre uma ligação UDP ou DTLS-PSK para enviar e receber mensagens."""
 
     def __init__(self, host, port, secure, identity, key):
+        """Abre a ligação ao servidor."""
         raw = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         raw.connect((host, port))
         self.secure = secure
@@ -119,24 +125,25 @@ class Link:
         print(f"DTLS session established (identity '{identity}')")
 
     def send(self, data):
+        """Envia uma mensagem pela ligação."""
         self.sock.send(data)
 
     def recv(self):
-        """Returns a datagram, or None after ~1 s without data (so Ctrl+C works on Windows)."""
+        """Recebe uma mensagem ou devolve None se não chegar nada a tempo."""
         try:
             return self.sock.recv(2048)
         except socket.timeout:
             return None
-        except ConnectionResetError:          # Windows: ICMP port unreachable
+        except ConnectionResetError:          # No Windows, pode indicar que a porta está fechada.
             return None
-        except Exception as e:                # mbedtls WantRead and similar
+        except Exception as e:                # Trata os avisos de leitura do mbedtls como espera.
             if self.secure and isinstance(e, (self.tls.WantReadError, self.tls.WantWriteError)):
                 return None
             raise
 
 
 def request(link, code, path, payload=b"", observe=None, token=None):
-    """Sends a CON request with retransmission; returns the parsed response."""
+    """Envia um pedido CON, tenta novamente se necessário e devolve a resposta."""
     token = token or os.urandom(4)
     mid = int.from_bytes(os.urandom(2), "big")
     opts = [(URI_PATH, seg.encode()) for seg in path.strip("/").split("/") if seg]
@@ -162,7 +169,7 @@ def request(link, code, path, payload=b"", observe=None, token=None):
                 continue
             mtype, rcode, rmid, rtoken, ropts, rpayload = m
             if mtype == ACK and rmid == mid and rcode == 0:
-                acked = True                  # empty ACK: separate response will follow
+                acked = True  # O ACK vazio indica que a resposta chega à parte.
                 continue
             if rtoken == token and rcode != 0:
                 if mtype == CON:
@@ -175,6 +182,7 @@ def request(link, code, path, payload=b"", observe=None, token=None):
 
 
 def main():
+    """Lê os argumentos e executa a ação pedida."""
     ap = argparse.ArgumentParser(description="EcoNode CoAP client (observe/get/put)")
     ap.add_argument("action", choices=["observe", "get", "put"])
     ap.add_argument("uri", help="coap://<ip>/econode/1036/data or coaps://...")
@@ -201,7 +209,7 @@ def main():
         print(f"{code_str(m[1])} (result in GET {u.path} or in the config echo)")
         return
 
-    # observe
+    # Inicia a subscrição para receber avisos.
     token = os.urandom(4)
     m = request(link, GET, u.path, observe=0, token=token)
     mtype, code, mid, tok, opts, payload = m
@@ -219,7 +227,7 @@ def main():
                 continue
             mtype, code, mid, tok, opts, payload = n
             if mtype == CON:
-                link.send(build(ACK, 0, mid, b""))    # confirms the notification (RF14)
+                link.send(build(ACK, 0, mid, b""))    # Confirma o aviso recebido (RF14).
             if tok != token:
                 continue
             obs = int.from_bytes(opts.get(OBSERVE, [b""])[0], "big") if OBSERVE in opts else None

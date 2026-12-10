@@ -15,12 +15,14 @@ static char s_ntp_server[64];
 static volatile bool s_synced = false;
 static bool s_started = false;
 
+// Devolve a hora atual em milissegundos UTC.
 static int64_t now_utc_ms(void) {
     struct timeval tv;
     gettimeofday(&tv, NULL);
     return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
 }
 
+// Guarda e regista que a hora foi sincronizada.
 static void on_time_synced(struct timeval *tv) {
     (void)tv;
     s_synced = true;
@@ -33,6 +35,7 @@ static void on_time_synced(struct timeval *tv) {
     oplog_log(OPLOG_LEVEL_INFO, OPLOG_TIME_SYNCED, msg);
 }
 
+// Inicia a sincronização da hora quando o dispositivo recebe IP.
 static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data) {
     (void)arg; (void)base; (void)id; (void)data;
     if (s_started) return;                       
@@ -46,10 +49,12 @@ static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data) 
     }
 }
 
+// Regista o evento que inicia a sincronização da hora.
 esp_err_t timesync_init(void) {
     return esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip, NULL);
 }
 
+// Devolve a hora UTC se a sincronização já tiver acontecido.
 bool timesync_get_utc_ms(int64_t *utc_ms) {
     if (!s_synced || utc_ms == NULL) return false;
     *utc_ms = now_utc_ms();

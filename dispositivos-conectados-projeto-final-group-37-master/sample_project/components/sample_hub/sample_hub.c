@@ -17,6 +17,7 @@ static MessageBufferHandle_t s_buffer = NULL;
 static subscriber_t s_subs[SAMPLE_HUB_MAX_SUBSCRIBERS];
 static size_t s_sub_count = 0;
 
+// Retira as leituras do buffer e envia uma cópia para cada fila inscrita.
 static void dispatcher_task(void *arg) {
     (void)arg;
     sensor_sample_t sample;
@@ -41,15 +42,18 @@ static void dispatcher_task(void *arg) {
     }
 }
 
+// Cria o buffer usado para receber as medições.
 esp_err_t sample_hub_init(size_t buffer_capacity_samples) {
     s_buffer = xMessageBufferCreate(buffer_capacity_samples * (sizeof(sensor_sample_t) + sizeof(size_t)));
     return s_buffer ? ESP_OK : ESP_ERR_NO_MEM;
 }
 
+// Devolve o buffer onde o sensor envia as medições.
 MessageBufferHandle_t sample_hub_get_input(void) {
     return s_buffer;
 }
 
+// Cria uma fila para receber as medições enviadas pelo hub.
 QueueHandle_t sample_hub_subscribe(const char *name, size_t queue_depth) {
     if (s_sub_count >= SAMPLE_HUB_MAX_SUBSCRIBERS) {
         return NULL;
@@ -65,6 +69,7 @@ QueueHandle_t sample_hub_subscribe(const char *name, size_t queue_depth) {
     return q;
 }
 
+// Inicia a tarefa que distribui as medições pelas filas.
 esp_err_t sample_hub_start(void) {
     return (xTaskCreate(dispatcher_task, "dispatcher_task", 4096, NULL, 5, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }

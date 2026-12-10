@@ -10,7 +10,7 @@ static const char *TAG = "STATUS_LED";
 #define PROV_BLINK_MS      500
 #define SELFTEST_STEP_MS   400
 #define TX_PULSE_MIN_MS    300   
-#define LED_BRIGHTNESS_PCT  25      /* scales every colour; 100 = original values */
+#define LED_BRIGHTNESS_PCT  25      /*Luz do LED está a 25%*/
 #define DIM(v)              ((v) * LED_BRIGHTNESS_PCT / 100)
 
 typedef enum {
@@ -22,6 +22,7 @@ typedef enum {
 
 static led_strip_handle_t s_led_strip = NULL;
 
+// Mostra no LED a cor correspondente ao estado.
 static void led_show(led_state_t state) {
     if (!s_led_strip) return;
     switch (state) {
@@ -33,6 +34,7 @@ static void led_show(led_state_t state) {
     led_strip_refresh(s_led_strip);
 }
 
+// Prepara o LED RGB e mostra o estado normal.
 esp_err_t status_led_init(int gpio_num) {
     led_strip_config_t strip_config = {
         .strip_gpio_num = gpio_num,
@@ -54,6 +56,7 @@ esp_err_t status_led_init(int gpio_num) {
     return err;
 }
 
+// Mostra cada cor do LED para verificar que funciona.
 void status_led_selftest(void) {
     static const led_state_t sequence[] = {
         LED_STATE_NORMAL, LED_STATE_TRANSMISSION, LED_STATE_PROVISIONING, LED_STATE_ERROR
@@ -67,12 +70,14 @@ void status_led_selftest(void) {
     led_show(LED_STATE_NORMAL);
 }
 
+// Escolhe o estado do LED a partir dos avisos do sistema.
 static led_state_t state_from_bits(uint32_t bits) {
     if (bits & SYS_STATUS_ANY_ERROR)    return LED_STATE_ERROR;
     if (bits & SYS_STATUS_TX_ACTIVE)    return LED_STATE_TRANSMISSION;
     return LED_STATE_NORMAL;
 }
 
+// Atualiza o LED quando muda o estado do sistema.
 static void led_task(void *arg) {
     (void)arg;
     ESP_ERROR_CHECK(system_status_add_listener(xTaskGetCurrentTaskHandle()));
@@ -132,6 +137,7 @@ static void led_task(void *arg) {
     }
 }
 
+// Inicia a tarefa que controla o LED.
 esp_err_t status_led_start_task(void) {
     return (xTaskCreate(led_task, "status_led_task", 3072, NULL, 2, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }

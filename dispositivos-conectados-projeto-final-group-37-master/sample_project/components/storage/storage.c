@@ -44,6 +44,7 @@ static char s_line[192];
 
 static void publish_pending(void);
 
+// Devolve o espaço total e livre no cartão, em MB.
 esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     uint64_t total_bytes = 0, free_bytes = 0;
     esp_err_t ret = esp_vfs_fat_info(MOUNT_POINT, &total_bytes, &free_bytes);
@@ -53,6 +54,7 @@ esp_err_t storage_get_free_space_mb(uint32_t *total_mb, uint32_t *free_mb) {
     return ESP_OK;
 }
 
+// Liga o cartão microSD ao sistema de ficheiros.
 static esp_err_t mount_card(void) {
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
         .format_if_mount_failed = false,
@@ -69,6 +71,7 @@ static esp_err_t mount_card(void) {
     return ret;
 }
 
+// Desliga o cartão microSD do sistema de ficheiros.
 static void unmount_card(void) {
     if (s_card != NULL) {
         esp_vfs_fat_sdcard_unmount(MOUNT_POINT, s_card);
@@ -76,6 +79,7 @@ static void unmount_card(void) {
     }
 }
 
+// Acrescenta uma linha ao fim de um ficheiro.
 static bool append_line(const char *path, const char *line) {
     FILE *f = fopen(path, "a");
     if (f == NULL) return false;
@@ -84,6 +88,7 @@ static bool append_line(const char *path, const char *line) {
     return ok;
 }
 
+// Cria o ficheiro de registo ou atualiza o seu cabeçalho.
 static bool ensure_audit_log(void) {
     FILE *f = fopen(LOG_FILE_PATH, "r");
     if (f) {
@@ -100,6 +105,7 @@ static bool ensure_audit_log(void) {
     return (fclose(f) == 0) && ok;
 }
 
+// Prepara os ficheiros e a fila guardada no cartão.
 static bool prepare_card(void) {
     if (!ensure_audit_log()) return false;
     if (squeue_open() != ESP_OK) {
@@ -110,6 +116,7 @@ static bool prepare_card(void) {
     return true;
 }
 
+// Marca o cartão como indisponível e atualiza o estado do sistema.
 static void card_lost(void) {
     if (s_card_ok) {
         ESP_LOGE(TAG, "microSD lost");
@@ -120,6 +127,7 @@ static void card_lost(void) {
     system_status_set(SYS_STATUS_SD_ERROR);
 }
 
+// Atualiza a quantidade de espaço livre no cartão.
 static void refresh_free_space(void) {
     if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
         storage_get_free_space_mb(NULL, &s_free_mb);
@@ -127,22 +135,26 @@ static void refresh_free_space(void) {
     }
 }
 
+// Regista quantos itens estão à espera na fila guardada.
 static void log_queue_state(void) {
     char msg[64];
     snprintf(msg, sizeof(msg), "Queue open: %lu pending", (unsigned long)squeue_pending());
     oplog_log(OPLOG_LEVEL_INFO, OPLOG_SD_QUEUE_OPENED, msg);
 }
 
+// Avisa a tarefa à espera quando há itens por enviar.
 static void notify_if_pending(void) {
     if (s_pending_listener && squeue_pending() > 0) {
         xTaskNotifyGive(s_pending_listener);      
     }
 }
 
+// Atualiza no estado do sistema o número de itens por enviar.
 static void publish_pending(void) {
     system_status_set_pending(squeue_pending());
 }
 
+// Tenta ligar novamente o cartão e preparar os ficheiros.
 static void try_remount(void) {
     if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;
     unmount_card();
@@ -167,6 +179,7 @@ static void try_remount(void) {
     config_sd_available(s_spi_mutex);
 }
 
+// Verifica se o cartão continua a responder.
 static void check_card(void) {
     if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return;   
     esp_err_t err = sdmmc_get_status(s_card);
@@ -177,6 +190,7 @@ static void check_card(void) {
     }
 }
 
+// Guarda uma entrada do registo no ficheiro de auditoria.
 static void handle_log_entry(const oplog_entry_t *entry) {
     if (!s_card_ok) { s_lost_log_entries++; return; }
 
@@ -201,6 +215,7 @@ static void handle_log_entry(const oplog_entry_t *entry) {
     }
 }
 
+// Apaga registos já enviados se faltar espaço no cartão.
 static bool ensure_free_space(void) {
     if (s_free_mb >= MIN_FREE_SPACE_MB) return true;
     size_t deleted = 0;
@@ -217,6 +232,7 @@ static bool ensure_free_space(void) {
     return s_free_mb >= MIN_FREE_SPACE_MB;
 }
 
+// Guarda uma medição na fila do cartão, se houver espaço.
 static void handle_sample(const sensor_sample_t *sample) {
     if (!s_card_ok) { s_lost_samples++; return; }
 
@@ -255,6 +271,7 @@ static void handle_sample(const sensor_sample_t *sample) {
     }
 }
 
+// Prepara o cartão e trata medições, registos e falhas.
 static void storage_task(void *pvParameters) {
     (void)pvParameters;
 
@@ -305,6 +322,7 @@ static void storage_task(void *pvParameters) {
     }
 }
 
+// Liga o cartão microSD usando o pino e o bloqueio SPI indicados.
 esp_err_t storage_mount_sd(int cs_pin, SemaphoreHandle_t spi_mutex) {
     s_spi_mutex = spi_mutex;
     s_cs_pin = cs_pin;
@@ -323,6 +341,7 @@ esp_err_t storage_mount_sd(int cs_pin, SemaphoreHandle_t spi_mutex) {
     return ESP_OK;
 }
 
+// Liga as filas à tarefa que guarda os dados no cartão.
 esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue, SemaphoreHandle_t spi_mutex) {
     if (!sample_queue || !log_queue || !spi_mutex) return ESP_ERR_INVALID_ARG;
     s_sample_queue = sample_queue;
@@ -346,11 +365,13 @@ esp_err_t storage_start_task(QueueHandle_t sample_queue, QueueHandle_t log_queue
     return (xTaskCreate(storage_task, "storage_task", 6144, NULL, 5, NULL) == pdPASS) ? ESP_OK : ESP_FAIL;
 }
 
+// Define a tarefa que será avisada quando houver itens por enviar.
 esp_err_t storage_set_pending_listener(TaskHandle_t task) {
     s_pending_listener = task;
     return ESP_OK;
 }
 
+// Copia medições ainda não enviadas sem as apagar da fila.
 esp_err_t storage_peek_pending(sensor_sample_t *out, size_t max, size_t *count) {
     if (!out || !count) return ESP_ERR_INVALID_ARG;
     *count = 0;
@@ -361,6 +382,7 @@ esp_err_t storage_peek_pending(sensor_sample_t *out, size_t max, size_t *count) 
     return err;
 }
 
+// Marca como enviados os registos até ao número indicado.
 esp_err_t storage_ack_up_to(uint32_t seq) {
     if (!s_card_ok) return ESP_ERR_INVALID_STATE;
     if (xSemaphoreTake(s_spi_mutex, pdMS_TO_TICKS(500)) != pdTRUE) return ESP_ERR_TIMEOUT;
@@ -373,6 +395,7 @@ esp_err_t storage_ack_up_to(uint32_t seq) {
     return err;
 }
 
+// Devolve quantas medições ainda estão por enviar.
 uint32_t storage_get_pending_count(void) {
     return squeue_pending();
 }

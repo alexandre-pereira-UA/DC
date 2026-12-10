@@ -9,6 +9,7 @@
 static uint16_t s_level_handle = 0;
 static uint8_t s_last_level = 0xFF;
 
+// Devolve o nível atual da bateria quando é pedido por BLE.
 static int battery_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                              struct ble_gatt_access_ctxt *ctxt, void *arg) {
     (void)conn_handle; (void)attr_handle; (void)arg;
@@ -34,12 +35,14 @@ static const struct ble_gatt_svc_def s_battery_svcs[] = {
     { 0 }
 };
 
+// Regista o serviço BLE que permite ler a bateria.
 void ble_battery_init(void) {
     int rc = ble_gatts_count_cfg(s_battery_svcs);
     if (rc == 0) rc = ble_gatts_add_svcs(s_battery_svcs);
     if (rc != 0) ESP_LOGE("BLE_BAS", "Battery Service registration failed: rc=%d", rc);
 }
 
+// Avisa os clientes BLE quando o nível da bateria muda.
 void ble_battery_update(void) {
     uint8_t level = power_source_get_level();
     if (level != s_last_level && s_level_handle != 0) {
