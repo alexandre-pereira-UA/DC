@@ -1,6 +1,6 @@
 # ADR 0019: Gestão de energia e orçamento energético (RF11, RNF8)
 
-* **Data:** 2026-12-04 (substitui a versão de 2026-12-03)
+* **Data:** 2026-12-04;
 * **Estado:** Aceite
 * **Requisitos associados:** RF11, RNF8, RF6, RF8, RF9', RF14, RF7', RNF1
 
@@ -13,7 +13,7 @@ A versão anterior deste ADR assumia, por engano, uma redução de 25 % face a u
 * PPK2 em modo amperímetro no jumper J5 da ESP32-C6-DevKitC-1, como no Lab 7, a 10 kS/s;
 * placa alimentada e monitorizada pela porta USB-UART;
 * `sampling_period` de 60 s, URI `ws://test.mosquitto.org:8080`, o mesmo hotspot (2,4 GHz) e o portátil fora do hotspot;
-* potenciómetro na mesma posição e nenhum cliente BLE ligado;
+* potenciómetro no máximo (fim do curso, a única posição reprodutível), BLE a anunciar e nenhum cliente BLE ligado;
 * média calculada sobre 180 s (3 ciclos), excluindo o arranque.
 
 Nesta montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou alimentada pelo mesmo ramo do J5.
@@ -34,6 +34,7 @@ Nesta montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
    * Wi-Fi: `CONFIG_ESP_WIFI_SLP_DEFAULT_MIN_ACTIVE_TIME = 10` ms, `MAX_ACTIVE_TIME = 60` s e `WAIT_BROADCAST_DATA_TIME = 10` ms;
    * Wi-Fi: potência máxima de transmissão limitada a 10 dBm (`esp_wifi_set_max_tx_power(40)`, em unidades de 0,25 dBm), suficiente para o hotspot próximo.
    * BLE: advertising a 3000–3200 ms (o valor por omissão do NimBLE é ~40 ms).
+   * LED de estado WS2812 com brilho a 25 % (as mesmas cores; poupa ~1 mA, medido).
 6. **Deteção de falhas independente do período:** verificação a cada 10 s entre leituras, com um I2C probe ao DHT20 e um CMD13 ao cartão SD. Deteta falhas e recuperações em ≤ 10 s sem impacto mensurável na média.
 7. **Sem deep sleep** (ver Alternativas).
 
@@ -53,14 +54,16 @@ Nesta montagem, a corrente medida inclui a luz de fundo do TFT, que se revelou a
 ## Medições
 | Etapa | Média | Em relação à v1.0 | Observação no perfil |
 |---|---|---|---|
-| v1.0 (linha de base) | **79,67 mA** (180 s) | 100 % | Base ~70 mA, rádio quase sempre ativo |
+| v1.0 (linha de base, medição final) | **79,49 mA** (180 s) | 100 % | Base ~70 mA, rádio quase sempre ativo. Uma medição anterior, com o hotspot do telemóvel, deu 79,67 mA; as etapas intermédias abaixo foram calculadas sobre esse valor |
 | v2.0: DFS, modem sleep, advertising a 1 s | 40,34 mA (180 s) | 50,6 % | Base ~45 mA: o PM lock do ecrã impede o sono |
 | + PWM KEEP_ALIVE, sem PM lock, pinos fixos | 32,24 mA (60 s) | ~40 % | Profiling: 82 % em sono, mas fundo ~22 mA |
 | Diagnóstico: sem BLE / sem Wi-Fi | fundo ~22–23 mA | — | Os rádios não explicam o fundo |
 | Diagnóstico: potenciómetro no mínimo | fundo ~3 mA | — | **A luz do ecrã consome ~20 mA** |
 | + brilho mínimo, `listen_interval`, BLE a 2 s | 23,11 mA (60 s) | 29,0 % | Fundo ~2 mA; a média vem dos acordares do Wi-Fi |
-| + tempos de atividade do Wi-Fi (versão final) | **23,20 mA** (60 s)<br>*a substituir pela média de 180 s* | **29,1 %** | Sem melhoria mensurável |
-| **Alvo do RNF8** | **≤ 19,92 mA** | ≤ 25 % | |
+| + tempos de atividade do Wi-Fi | 23,20 mA (60 s) | 29,1 % | Sem melhoria mensurável |
+| + LED de estado a 25 % (versão final) | **18,81 mA** (180 s) | **23,7 %** | Fundo ~2 mA; picos do Wi-Fi/BLE e um bloco por leitura a cada 60 s |
+| Fora do cenário: v2.0 com um telemóvel ligado por BLE | 25,55 mA (180 s) | 32,1 % | Custo de uma ligação BLE ativa (~6–7 mA) |
+| **Alvo do RNF8** | **≤ 19,87 mA** | ≤ 25 % | |
 
 Evidências em `docs/evidences/RF11-RNF8/`: capturas de 180 s, do ciclo de 60 s e do zoom de 100 ms, e os ficheiros `.ppk2` da v1.0 e da v2.0.
 
@@ -72,17 +75,19 @@ Evidências em `docs/evidences/RF11-RNF8/`: capturas de 180 s, do ciclo de 60 s 
 * **uma vez por ciclo:** leitura do sensor, escrita no SD e envio da telemetria, com o ecrã no brilho normal durante 5 s.
 
 ## Resultado
-A v2.0 consome **29,1 % da v1.0**, uma **redução de 71 %**. O limite de 25 % **não é atingido**: faltam ~3,3 mA. Com o chip a dormir e o ecrã no mínimo, quase toda a média restante vem de manter o Wi-Fi associado ao AP e a ligação TCP do MQTT/WS sempre aberta.
+A v2.0 consome **23,7 % da v1.0** (18,81 mA contra 79,49 mA, 180 s, mesmo cenário), uma **redução de 76,3 %**. O limite de 25 % (≤ 19,87 mA) **é cumprido**, com uma margem de ~1 mA. Com o chip a dormir e o ecrã no mínimo, quase toda a média restante vem de manter o Wi-Fi associado ao AP e a ligação TCP do MQTT/WS sempre aberta.
+
+Com um telemóvel ligado por BLE a média sobe para 25,55 mA. Esse caso está fora do cenário do RNF8, que pede o BLE descobrível e sem ligação ativa; com uma ligação, o nó deixa de anunciar.
 
 ## Alternativas consideradas
-* **Deep sleep entre amostras.** Rejeitada: desliga o BLE, que o RNF8 exige descobrível, e a ligação de telemetria. Cada acordar seria um arranque completo com nova associação Wi-Fi e nova sessão MQTT/DTLS (Lab 7, Q17 d).
+* **Deep sleep entre amostras.** Rejeitada: desliga o BLE, que o RNF8 exige descobrível, e a ligação de telemetria. Cada acordar seria um arranque completo com nova associação Wi-Fi e nova sessão MQTT/DTLS.
 * **Apagar o ecrã por completo, ou ligá-lo só por botão.** O brilho mínimo automático foi preferido: mantém os valores legíveis e não depende de o utilizador se lembrar de carregar no botão. A diferença entre 1 % e apagado é residual.
-* **Janelas de Wi-Fi** (desligar o Wi-Fi entre envios e ligá-lo a cada 60 s só para enviar). É a forma mais provável de cumprir os 25 %. **Não foi aplicada nesta versão:**
-  * o servidor CoAP (RF14) e a configuração remota (RF7') só ficariam acessíveis dentro das janelas;
+* **Janelas de Wi-Fi** (desligar o Wi-Fi entre envios e ligá-lo a cada 60 s só para enviar). Baixaria mais a média, mas **não foi necessária**, porque a meta foi cumprida sem ela, e tem custos:
+  * o servidor CoAP e a configuração remota só ficariam acessíveis dentro das janelas;
   * exige alterações profundas no `wifi_manager` e na telemetria;
-  * obriga a repetir os testes de todos os transportes (RF5', RF12–RF14).
+  * obriga a repetir os testes de todos os transportes.
   
-  Perto da entrega, o risco de partir requisitos do âmbito mínimo não compensava. Fica como o passo seguinte.
+  Manter o Wi-Fi ligado deixa o nó sempre contactável e deteta a queda do servidor sem esperar pela janela seguinte.
 * **Mudar o transporte para CoAP (UDP, sem ligação TCP aberta).** Não foi medida: a v1.0 só suportava MQTT e WS, por isso deixaria de ser o mesmo cenário.
 
 ## Consequências

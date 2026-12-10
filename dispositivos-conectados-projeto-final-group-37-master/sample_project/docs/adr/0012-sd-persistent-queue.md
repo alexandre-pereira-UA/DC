@@ -1,7 +1,7 @@
 # ADR 0012: Cartão microSD como fila persistente de entrega (RF4', RF17)
 
 * **Data:** 2026-11-21
-* **Estado:** Aceite (lado do armazenamento; a telemetria passa a usá-lo com o RF5'/RF17)
+* **Estado:** Aceite
 * **Requisitos associados:** RF4, RF4', RF17, RNF1, RNF7
 
 ## Contexto
