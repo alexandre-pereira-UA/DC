@@ -2,8 +2,7 @@
 
 > Esta pasta também evidencia o **RNF5** (parâmetros alterados sem recompilar) e o **RNF6** (o eco não mostra segredos: só `wifi_pass_set` e `coap_psk_set`).
 
-A configuração pode ser alterada com o nó a correr por duas origens: o **serviço BLE de configuração**
-(RF9') e o **canal de telemetria** (MQTT/WS `econode/1036/config/set`, ou CoAP/CoAPS
+A configuração pode ser alterada com o nó a correr por duas origens: o **serviço BLE de configuração** e o **canal de telemetria** (MQTT/WS `econode/1036/config/set`, ou CoAP/CoAPS
 `PUT /econode/1036/config`). Todas as alterações passam pela `config_task` (ADR 0011):
 
 1. **Validação antes de aplicar:** uma chave desconhecida ou um valor fora do intervalo recusa a alteração inteira (7006); a configuração em uso não muda.

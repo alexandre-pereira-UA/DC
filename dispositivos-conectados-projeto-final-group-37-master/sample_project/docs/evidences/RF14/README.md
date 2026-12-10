@@ -7,7 +7,7 @@ Com o URI em `coap://` ou `coaps://`, o nó corre também um **servidor CoAP** c
 | Recurso | Métodos | Função |
 |---|---|---|
 | `/econode/1036/data` | GET, **Observe** | Última leitura; cada leitura nova é notificada aos observadores com mensagens **CON** |
-| `/econode/1036/config` | GET, PUT | GET devolve o eco da configuração (sem segredos); PUT aplica uma alteração pelo mesmo caminho da configuração remota (RF7') |
+| `/econode/1036/config` | GET, PUT | GET devolve o eco da configuração (sem segredos); PUT aplica uma alteração pelo mesmo caminho da configuração remota |
 
 O envio das leituras usa POST **CON** para o servidor; só o **ACK 2.04** conta como entrega. Cada
 mensagem leva um **token** próprio, que liga a resposta ao pedido. Sem ACK, a libcoap retransmite

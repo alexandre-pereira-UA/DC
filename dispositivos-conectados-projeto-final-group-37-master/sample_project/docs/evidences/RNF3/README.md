@@ -16,9 +16,9 @@ Fontes: [`../RF1-RF2/SD-Out-In.png`](../RF1-RF2/SD-Out-In.png) e [`../RF19/USB-U
 
 ## Análise
 * Uma leitura fica gravada em 10 ms e confirmada pelo servidor em ~2 s: ~3 % do período de 60 s.
-* No CoAP, a maior parte dos 1,9 s é a espera da tarefa em repouso (até 2 s, `IDLE_WAIT_MS`), uma escolha de energia (RF11); a mensagem e o ACK demoram milissegundos.
+* No CoAP, a maior parte dos 1,9 s é a espera da tarefa em repouso (até 2 s, `IDLE_WAIT_MS`), uma escolha de energia; a mensagem e o ACK demoram milissegundos.
 * As alterações por BLE são aplicadas em dezenas de ms e o período novo entra em vigor na leitura seguinte.
-* Sem rede, a resposta local (ecrã, cartão, BLE) não muda (RNF2).
+* Sem rede, a resposta local (ecrã, cartão, BLE) não muda.
 
 ## Para repetir
 No monitor, procurar a mesma `seq` nas linhas `DHT20`, `Stored`, `Sent` e `Delivered` e subtrair os instantes.
