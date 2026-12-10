@@ -16,7 +16,7 @@ Criar `components/system_status/`, um event group com bits de estado (`WIFI_UP`,
 
 ## Consequências
 * O LED e o ecrã não incluem nenhum cabeçalho de rede ou BLE (RNF7).
-* Os bits `TX_ACTIVE` e `PROVISIONING` serão postos pelos módulos de telemetria e BLE quando existirem. Até lá, o arranque mostra um auto-teste das quatro cores e o botão BOOT cicla amarelo/azul (`status_led_demo_button_start`, a remover).
+* Os bits `TX_ACTIVE` e `PROVISIONING` serão postos pelos módulos de telemetria e BLE quando existirem. Até lá, o arranque mostra um auto-teste das quatro cores e o botão BOOT cicla amarelo/azul.
 * Eventos pontuais (por exemplo "configuração alterada") **não** são bits: ficam para `esp_event`, porque num event group com vários leitores ninguém sabe quem os limpa.
 
 ## Atualização 2026-11-20: aviso de mudança de estado (RF3, RNF1)

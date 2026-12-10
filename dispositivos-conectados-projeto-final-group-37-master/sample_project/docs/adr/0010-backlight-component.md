@@ -29,7 +29,7 @@ A leitura continua periódica porque o ADC em modo oneshot não gera interrupç�
 
 
 ## Atualização 2026-12-06: estado atual do `backlight`
-* **PWM:** LEDC a 5 kHz com **12 bits** (não 13), relógio XTAL e `LEDC_SLEEP_MODE_KEEP_ALIVE` (ADR 0019). O duty máximo fica em 95 % (`BACKLIGHT_DUTY_TOP`).
+* **PWM:** LEDC a 5 kHz com **12 bits**, relógio XTAL e `LEDC_SLEEP_MODE_KEEP_ALIVE` (ADR 0019). O duty máximo fica em 95 % (`BACKLIGHT_DUTY_TOP`).
 * **Leitura:** a cada 500 ms (`period_ms`), com média exponencial (3/4 do valor anterior) e zona morta de 100 mV em cada extremo do potenciómetro.
 * **Brilho mínimo sem interação e botão BOOT:** ver ADR 0019, ponto 4. O `screen_timeout_s` continua a ser aceite no `config.json`, mas não tem efeito.
 * **Remoção do potenciómetro:**
