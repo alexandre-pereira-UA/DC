@@ -20,13 +20,6 @@ com o Wireshark. Ambiente: hotspot 2,4 GHz, portátil com Mosquitto local (1883 
 | CoAP | 205 | 242 | CON 234 + ACK 8 = **242** (UDP) | 294 / 298 / 4 / 1 |
 | CoAPS | 205 | 300 | Registo DTLS 317 + ACK cifrado 93 = **410** (UDP) | 20 / 20 / 0 / 0 |
 
-| Protocolo | Deteção da perda | Restabelecimento | Energia por leitura entregue |
-|---|---|---|---|
-| MQTT | *a preencher* | *a preencher* | *a preencher* |
-| WS | *a preencher* | *a preencher* | *a preencher* |
-| CoAP | ~62–93 s (fim das retransmissões) | *a preencher* (ver nota) | *a preencher* |
-| CoAPS | *a preencher* | *a preencher* | *a preencher* |
-
 ## Ficheiros
 | Ficheiro | O que mostra |
 |---|---|

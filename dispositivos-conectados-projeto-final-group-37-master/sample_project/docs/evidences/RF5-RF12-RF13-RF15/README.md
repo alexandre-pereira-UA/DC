@@ -63,7 +63,7 @@ servidor CoAP/CoAPS em Python (`tools/coap_server.py`, 5683 e 5684), *MQTTX* e W
 | Campo | Valor |
 |---|---|
 | Procedimento | Mudar o `telemetry_uri` por BLE (nRF Connect, característica 4 + aplicar) ou pela telemetria, entre `mqtt://`, `ws://`, `coap://` e `coaps://`. |
-| Resultado | O transporte atual é parado e o novo arranca sem reinício nem recompilação; os pendentes continuam a ser enviados a partir do cursor, sem perdas nem reordenação. A nova configuração de rede fica 60 s em teste e só é confirmada quando o servidor responde (RF7'). |
+| Resultado | O transporte atual é parado e o novo arranca sem reinício nem recompilação; os pendentes continuam a ser enviados a partir do cursor, sem perdas nem reordenação. A nova configuração de rede fica 60 s em teste e só é confirmada quando o servidor responde. |
 
 ## Teste 5 — RF7': reversão automática
 | Campo | Valor |

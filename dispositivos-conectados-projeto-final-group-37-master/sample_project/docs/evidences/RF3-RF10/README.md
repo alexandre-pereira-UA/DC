@@ -14,9 +14,9 @@ pelo serviço de configuração (ADR 0016).
 ## Ficheiros
 | Ficheiro | Requisito | O que mostra |
 |---|---|---|
-| [`Colors_LED.mp4`](Colors_LED.mp4) | RF3 | Auto-teste das 4 cores no arranque e depois o LED vermelho por falta do DHT20; verde quando o sensor volta |
+| [`Colors_LED.mp4`](Colors_LED.mp4) | RF3 | Auto-teste das 4 cores no arranque|
 | [`Provisioning.mp4`](Provisioning.mp4) | RF10, RF3 | Entrada em provisionamento (LED azul a piscar) e configuração por BLE |
-| [`Provisioning-Error.mp4`](Provisioning-Error.mp4) | RF10 | Credenciais recusadas pelo ponto de acesso: o nó passa a provisionamento |
+| [`Provisioning-Error.mp4`](Provisioning-Error.mp4) | RF10 | O nó mesmo estando em provisionamento consegue distinguir quando está em erro e quando está a funcionar bem |
 | [`Provisioning-SlowRetry.mp4`](Provisioning-SlowRetry.mp4) | RF10 | Em provisionamento, o nó volta a tentar as credenciais guardadas a cada 30 s |
 
 ## Teste 1 — Cores do LED
@@ -29,7 +29,7 @@ pelo serviço de configuração (ADR 0016).
 | Campo | Valor |
 |---|---|
 | Procedimento | 1. Arrancar com credenciais erradas (ou sem rede configurada).<br>2. Observar o LED e o ecrã.<br>3. No nRF Connect, emparelhar e escrever SSID, password e URI e o comando de aplicar. |
-| Resultado | O nó entra em provisionamento (LED azul a piscar) sem parar a amostragem. A nova configuração fica 60 s em teste e é confirmada quando o servidor responde (RF7'). |
+| Resultado | O nó entra em provisionamento (LED azul a piscar) sem parar a amostragem. A nova configuração fica 60 s em teste e é confirmada quando o servidor responde. |
 
 ## Observações
 * Com o nó em provisionamento, as credenciais guardadas continuam a ser tentadas a cada 30 s: se o problema era o ponto de acesso desligado, o nó volta sozinho.
