@@ -9,34 +9,33 @@
 
 | Req. | Descrição abreviada | Estado | Evidência de validação |
 | :--- | :--- | :--- | :--- |
-| **RF1** | Aquisição periódica DHT20 | funcional | — |
-| **RF2** | Visualização no TFT | funcional | — |
-| **RF3** | Indicação de estado por LED RGB | funcional | - |
-| **RF4** | Registo no microSD e log | em curso | — |
-| **RF5** | Publicação telemetria remota | funcional | — |
-| **RF6** | Controlo de brilho por potenciómetro | funcional | — | 
-| **RF7** | Leitura de configurações em JSON | em curso | — |
-| **RF8** | GATT Server BLE (Sensing Service) | funcional | — |
-| **RF9** | GATT proprietário de configuração | em curso | — |
-| **RF10** | Provisionamento em campo BLE | em curso | — |
-| **RF11** | Estratégia de redução de consumo | não iniciado | — |
-| **RF12** | Suporte de telemetria CoAP | em curso | — |
-| **RF13** | Protocolo de telemetria exclusivamente pelo URI | em curso | — |
-| **RF14** | CON/ACK e expor um recurso observável  | em curso | — |
-| **RF15** | Estabelecer a sessão com DTLS usando PSK | não iniciado | — |
-| **RF16** | Comparação fundamentada, com medições próprias | não iniciado | — |
-| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | funcional | — |
-| **RF18** | Indicar nº de leituras adquiridas e não confirmadas | funcional | — |
-| **RF19** | Nivel da bateria | não iniciado | — |
-| **RNF1** | Distribuição por tarefas sem bloqueio | em curso | — |
-| **RNF2** | Tolerância a falhas na rede | em curso | — |
-| **RNF3** | Tempo de resposta adequado | em curso | — |
-| **RNF4** | Interface simples e intuitiva | em curso | — |
-| **RNF5** | Alteração parâmetros sem recompilar | em curso | — |
-| **RNF6** | Práticas de segurança robustas | não iniciado | — |
-| **RNF7** | Interfaces públicas e independência | em curso | — |
-| **RNF8** | Orçamento Energético | não iniciado | — |
-
+| **RF1** | Aquisição periódica DHT20 | validado | [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RF2** | Visualização no TFT | validado | [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RF3** | Indicação de estado por LED RGB | validado | [RF3-RF10](docs/evidences/RF3-RF10/) |
+| **RF4'** | Registo no microSD (fila persistente, UTC, `seq`) e log | validado | [RF4](docs/evidences/RF4/) |
+| **RF5'** | Telemetria com entrega confirmada (PUBACK / ACK) | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF6** | Controlo de brilho por potenciómetro | validado | [RF6](docs/evidences/RF6/) |
+| **RF7'** | Configuração em execução (validação, gravação atómica, reversão, eco) | validado | [RF7](docs/evidences/RF7/) |
+| **RF8** | GATT Server BLE (Environmental Sensing) | validado | [RF8](docs/evidences/RF8/) |
+| **RF9'** | GATT de configuração com emparelhamento seguro | validado | [RF9](docs/evidences/RF9/) |
+| **RF10** | Provisionamento em campo por BLE | validado | [RF3-RF10](docs/evidences/RF3-RF10/) |
+| **RF11** | Estratégia de redução de consumo | validado | [RF11-RNF8](docs/evidences/RF11-RNF8/) |
+| **RF12** | Telemetria por CoAP (CON/ACK) | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF13** | Protocolo escolhido só pelo URI, em execução | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF14** | CON/ACK, token, retransmissão, duplicados e recurso observável | validado | [RF14](docs/evidences/RF14/) |
+| **RF15** | CoAPS com DTLS-PSK | validado | [RF5-RF12-RF13-RF15](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RF16** | Comparação fundamentada dos protocolos, com medições próprias | em curso | [RF16](docs/evidences/RF16/) |
+| **RF17** | Nenhuma leitura se perde por indisponibilidade da rede | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) |
+| **RF18** | Número de leituras adquiridas e não confirmadas | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) |
+| **RF19** | Nível da bateria (BLE e telemetria) | validado | [RF19](docs/evidences/RF19/) |
+| **RNF1** | Código modular, tarefas FreeRTOS sem bloqueio | validado | [RNF1](docs/evidences/RNF1/) · [RF1-RF2](docs/evidences/RF1-RF2/) |
+| **RNF2** | Tolerância a falhas de rede | validado | [RF17-RF18-RNF2](docs/evidences/RF17-RF18-RNF2/) · [Desl_Rec.mp4](docs/evidences/RF5-RF12-RF13-RF15/Desl_Rec.mp4) · [RF8](docs/evidences/RF8/) |
+| **RNF3** | Tempo de resposta adequado | validado | [RNF3](docs/evidences/RNF3/) |
+| **RNF4** | Interface simples e intuitiva | validado | [Temp_Hum_TFT.jpeg](docs/evidences/RF1-RF2/Temp_Hum_TFT.jpeg) · [Colors_LED.mp4](docs/evidences/RF3-RF10/Colors_LED.mp4) · [PassKey.jpeg](docs/evidences/RF9/PassKey.jpeg) |
+| **RNF5** | Alteração de parâmetros sem recompilar | validado | [RF7](docs/evidences/RF7/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [RF19](docs/evidences/RF19/) · [RF13 (Teste 4)](docs/evidences/RF5-RF12-RF13-RF15/) |
+| **RNF6'** | Segurança: credenciais e PSK nunca legíveis por nenhuma interface | em curso | [RF9](docs/evidences/RF9/) · [PUT-GET-Config-Applied.png](docs/evidences/RF14/PUT-GET-Config-Applied.png) · [WireSharkCoaps.pcapng](docs/evidences/RF5-RF12-RF13-RF15/CoAPs/WireSharkCoaps.pcapng) |
+| **RNF7** | Interfaces públicas e independência dos módulos | validado | [RNF7](docs/evidences/RNF7/) |
+| **RNF8** | Orçamento energético (≤ 25 % da v1.0) | validado | [RF11-RNF8](docs/evidences/RF11-RNF8/) (18,81 mA = 23,7 % de 79,49 mA) |
 
 
 ---
@@ -227,3 +226,55 @@ Recorremos a IA para desenhar a confirmação de entrega e a interface de transp
 
 **Trabalho previsto para a semana seguinte.**
 Completar o RF12 com `coaps://` e o RF15 (DTLS com PSK lida do `config.json`), o RF13 (troca de transporte com a placa a correr, sem perder pendentes) e o RF14 (recurso observável segundo o RFC 7641). Terminar o RF7 atualizado (configuração pelo canal de telemetria, reversão aos 60 s e eco), mostrar a *passkey* no ecrã (RF9 atualizado). Medir o consumo com o PPK2 para o RNF8 e o RF16 e realizar evidências dos RFs.
+
+
+### Semana 6 (28/11 a 10/12)
+
+**Requisitos trabalhados:** RF2, RF4 (atualizado), RF5 (atualizado), RF6, RF7 (atualizado), RF9 (atualizado), RF11, RF12, RF13, RF14, RF15, RF16, RF19, RNF2, RNF6, RNF8
+
+**Trabalho realizado.**
+Nesta última semana completámos o CoAP e a configuração remota, tratámos da energia e da bateria, tornámos o nó robusto a falhas de hardware e de rede e fechámos as medições e a documentação. Por requisito:
+
+- **RF12, RF13 e RF15 (CoAP, troca de transporte e CoAPS).** O transporte CoAP passou a aceitar `coaps://`, com sessão DTLS-PSK (identidade e chave lidas do `config.json`), e a configuração recusa um `coaps://` sem PSK. A telemetria troca de transporte com a placa a correr quando o URI ou a PSK mudam: termina o transporte antigo, limpa a janela de envio e arranca o novo; os pendentes continuam no cartão e saem pelo novo protocolo (`components/telemetry/telemetry.c`, `transport_coap.c`).
+- **RF12 e RNF2 (deteção do servidor CoAP).** Como o UDP não tem ligação, a placa mostrava o servidor como ligado mesmo sem ele. Passámos a enviar um *ping* CoAP (CON vazia): o servidor responde com RST e só então a placa o dá como ligado; sem resposta, volta a tentar a cada 10 s. O `coap_server.py` passou a responder RST a CON vazias.
+- **RF14 (recurso observável).** A placa passou a ser também servidor CoAP: `/econode/1036/data` é observável (RFC 7641, notificações confirmáveis) e `/econode/1036/config` aceita GET e PUT. O dispatcher ganhou uma fila `live` para a leitura mais recente, que não passa pelo cartão. Criámos o `tools/coap_client.py` (`observe`, `get`, `put`).
+- **RF7 atualizado (configuração em execução).** A configuração pode ser mudada por MQTT (`config/set`), por CoAP (PUT em `/config`) e por BLE. Os pedidos JSON passam por uma fila e por uma tarefa própria (`config_task`): validação "tudo ou nada", gravação atómica (`config.tmp` → `fsync` → `rename`), evento `CONFIG_CHANGED`, cópia da configuração anterior em `config.bak` com reversão aos 60 s se a rede nova não ligar ao servidor, e eco em `config/state` sem segredos (`components/config/config.c`).
+- **RF4 e RF7 (cartão inserido depois do arranque).** Se a placa arrancou sem cartão, ao inseri-lo o `config.json` é lido e aplicado sem reiniciar (código 7010).
+- **RF9 atualizado.** A *passkey* aleatória aparece no TFT, só se aceitam LE Secure Connections e as associações ficam guardadas na NVS.
+- **RF2 (recuperação do TFT).** O TFT só recebe dados, por isso não se consegue detetar que foi desligado. A cada 10 s o ecrã volta a receber a sequência de inicialização e a imagem inteira (`lcd_refresh`), e recupera sozinho depois de ser desligado e ligado.
+- **RF6 (potenciómetro retirado).** Acrescentámos uma resistência de *pull-down* de 100 kΩ no GPIO 0. Três leituras seguidas abaixo de 30 mV são tratadas como potenciómetro retirado e o brilho mantém o último valor válido; volta ao normal acima de 100 mV.
+- **RF11 e RNF8 (energia).** Novo componente `power_mgmt`: DFS (40–160 MHz) e *light sleep* automático. Wi-Fi em *modem sleep* (`listen_interval` 20, potência limitada), *advertising* BLE a 3 s, pinos mantidos durante o sono e LED de estado com o brilho a 25 %. Medição final com a PPK2, 180 s, no mesmo cenário nas duas versões: **v1.0 79,49 mA, v2.0 18,81 mA = 23,7 %** (requisito cumprido).
+- **RF19 (fonte de alimentação).** Novo componente `power_source`: USB = 100 %, ou bateria simulada que desconta as correntes do estado atual. O nível aparece no *Battery Service* (0x180F), no ecrã e na telemetria. A característica `E0C0DE07` permite mudar a fonte pelo nRF Connect (`1:usb`, `1:simulated` ou JSON).
+- **RF16.** Contadores por transporte no `telemetry.c` (bytes por leitura, reenvios, tempo de restabelecimento) e marcador no GPIO 4 para a PPK2. Bytes por leitura dos quatro protocolos medidos no nó e confirmados no Wireshark: MQTT 233 B, WS 243 B, CoAP 242 B, CoAPS 410 B.
+- **Documentação.** README de evidências para cada requisito, `tools/README.md` com o uso dos servidores e clientes de teste, diagrama de arquitetura v2.0 atualizado ao código final e relatório final.
+
+**Decisões tomadas.**
+Atualizámos os ADR `0003` (fila `live`), `0011` (origens remotas, reversão e eco) e `0018` (CoAPS, troca de transporte, recurso observável). Criámos os ADR `0019` (gestão de energia), `0020` (fonte de alimentação) e `0021` (estatísticas de entrega). Não usámos janelas de Wi-Fi para o RNF8: a meta foi cumprida sem elas e o nó fica sempre contactável (configuração remota e Observe). No TFT, em vez de detetar a falha, reinicializamos periodicamente. Retirámos do diagrama o módulo `security` e o Last Will, que não foram implementados, e assumimos os segredos em claro no cartão como limitação conhecida (RNF6).
+
+**Dificuldades.**
+- A libcoap não pode ser usada por várias tarefas: a configuração por CoAP e o Observe tiveram de passar pela `coap_io_task`, através de filas.
+- Gravar no cartão dentro do *callback* do NimBLE bloqueava a pilha BLE: as escritas de configuração passaram a ir para uma fila tratada pela `ble_task`.
+- O potenciómetro desligado deixava o pino a flutuar e o brilho variava ao acaso: o *pull-down* interno não chegava, resolvido com a resistência externa e o filtro de três leituras.
+- A rede do hotspot voltava a ser tratada como pública pelo Windows e a firewall bloqueava o broker e o servidor CoAP: criámos uma tarefa agendada que a passa a privada ao ligar.
+- O *handshake* DTLS falhava depois de trocar de hotspot: o IP do portátil tinha mudado e o URI tinha de ser atualizado.
+- O teste da escrita atómica da configuração exigiu desligar a placa a meio da gravação para confirmar a recuperação a partir do `config.tmp`.
+
+**Verificações efetuadas.**
+- RF9, RF12, RF13, RF15 e RF5: pedido de emparelhamento com *passkey*, reconexão com *bond* sem *passkey*, CoAP e CoAPS no servidor de teste e troca de URI com a placa a correr sem perder pendentes.
+- RF14: o `coap_client.py observe` recebe cada leitura nova sem novo pedido.
+- RF7 atualizado: configuração inválida recusada por MQTT e CoAPS com o motivo no eco; reversão aos 60 s; recuperação a partir do `config.tmp`.
+- RNF8: registos da PPK2 `v1-180s` e `v2-180s`.
+- RF16: capturas do Wireshark e resumos do nó.
+- Retirar e voltar a pôr o DHT20, o cartão SD, o TFT e o potenciómetro com a placa a correr: todos recuperam sem reinício.
+- Todas as evidências estão em `sample_project/docs/evidences/`, uma pasta por requisito.
+
+**Divisão de trabalho.**
+- 112771: RF7, RF11, RF14, RF16 RF19, RNF8
+- 119871: RF2, RF4, RF6, RF9, RF12, RF13, RF15, RNF2, RNF6
+- Trabalho conjunto: relatório final, evidências e preparação da apresentação.
+
+**Utilização de ferramentas de geração assistida.**
+Recorremos a IA para perceber a API DTLS-PSK e Observe da libcoap, desenhar a reversão de configuração e a gestão de energia, despistar a deteção do servidor CoAP e a recuperação do TFT e do potenciómetro, rever os ADR, organizar as evidências, atualizar o diagrama de arquitetura e estruturar o relatório. Todo o código foi revisto, adaptado aos nossos módulos e testado por nós na placa.
+
+**Trabalho por concluir.**
+Tempos de restabelecimento e energia por leitura do RF16; guardar os segredos cifrados fora do cartão (NVS cifrada com chave no eFuse).
