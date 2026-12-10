@@ -1,22 +1,22 @@
 """
 Servidor de teste CoAP para o EcoNode.
 
-  coap://   UDP 5683, standard library only
-  coaps://  UDP 5684, DTLS 1.2 with a pre-shared key (needs: pip install python-mbedtls,
-            which has Windows wheels only for Python 3.11 and 3.12)
+  coap://   UDP 5683, apenas com a biblioteca padrão
+  coaps://  UDP 5684, DTLS 1.2 com chave partilhada (requer python-mbedtls,
+            disponível no Windows para Python 3.11 e 3.12)
 
 Responde aos pedidos POST confirmáveis em /econode/1036/data e /econode/1036/config/state com
 ACK 2.04 Changed. Assim, a placa marca o registo como enviado e avança a posição no cartão SD.
 Se a placa repetir um pedido porque perdeu o ACK, o servidor envia a mesma resposta sem contar
 o registo outra vez.
 
-    python coap_server.py                                   coap:// only
-    python coap_server.py --key <PSK>                       coap:// and coaps://
+    python coap_server.py                                   apenas coap://
+    python coap_server.py --key <PSK>                       coap:// e coaps://
     python coap_server.py --key <PSK> --identity econode-1036 --port 5683 --sport 5684
 
 Exemplo de definições da placa em config.json:
-    "telemetry_uri": "coap://<IP do portátil>"   or   "coaps://<IP do portátil>"
-    "coap_psk_identity": "econode-1036",  "coap_psk_key": "<same PSK as --key>"
+    "telemetry_uri": "coap://<IP do portátil>"   ou   "coaps://<IP do portátil>"
+    "coap_psk_identity": "econode-1036",  "coap_psk_key": "<mesma PSK que --key>"
 Regra de firewall do Windows (PowerShell como administrador):
     New-NetFirewallRule -DisplayName "EcoNode CoAP 5683"  -Direction Inbound -Protocol UDP -LocalPort 5683 -Action Allow -Profile Private
     New-NetFirewallRule -DisplayName "EcoNode CoAPS 5684" -Direction Inbound -Protocol UDP -LocalPort 5684 -Action Allow -Profile Private
